@@ -1,0 +1,305 @@
+\documentclass{article}
+\usepackage{enumitem}
+\setlist{itemsep=2pt, parsep=0pt, topsep=4pt}
+\begin{document}
+    \title {Software Soft Requirement}
+    \author {Pathadon.a \and Claude}
+    \date {Version 1.01 \\ 16 December 2026}
+        \maketitle
+        \section{Introduction}
+            \subsection{Purpose}
+            \begin{center}
+                NeetNeko's sole purpose is to host and deliver novels.
+            \end{center}
+                NeetNeko is a lightweight novel website. It focuses heavily on user and author experience, with
+                an emphasis on being author-friendly. This means everything related to novels, VFX and revenue belongs to the authors.
+            \subsection{Scope}
+                Our scope is a functional website where users can easily read and interact with their desired novels and authors.
+                It should also make writing novels as easy as possible for authors.
+            \subsection{Out of scope}
+                \begin{itemize}
+                    \item NeetNeko will not be ported to native or mobile applications.
+                    \item The platform itself will not be monetized (no ads or platform fees).
+                    \item NeetNeko will not send notifications.
+                \end{itemize}
+            \subsection{Glossary}
+                \begin{description}
+                    \item[Novel] A written work published on NeetNeko, made up of chapters.
+                    \item[Chapter] A single readable part of a novel.
+                    \item[Reader] A user who reads and interacts with novels.
+                    \item[Author] A user who writes and publishes novels.
+                    \item[Library] A user's reading history and favorite novels.
+                    \item[VFX] A visual effect used to enhance the reading experience, such as a character card in a novel.
+                \end{description}
+
+        \section{Overall Description}
+            \subsection{Perspective}
+                A standalone website hosted on a single server, with no plans for a mobile application.
+            \subsection{User Classes}
+                \begin{description}
+                    \item[Guest] An anonymous user; can only read.
+                    \item[Reader] A signed-in user who can read, comment on and rate novels. A Reader becomes an Author by publishing a novel.
+                    \item[Author] A user who writes and publishes novels, and can create, edit and delete their own novels and chapters.
+                    \item[Moderator] A selected user who reviews submitted novels and chapters, and approves or rejects them based on the rules.
+                    \item[Community Manager] A selected user who can time out or ban readers and authors who violate the rules.
+                    \item[Owner] Oversees all operations on the website.
+                \end{description}
+            \subsection{Operating Environment}
+                Supported browsers (Firefox, Brave, Chrome, Safari) on desktop, iPad, iPhone and Android.
+                The design is mobile-first, targeting a 1080×2400 screen size.
+            \subsection{Constraints}
+                \begin{itemize}
+                    \item NeetNeko will run in a single pod, which may contain multiple containers (e.g. the backend and Redis).
+                    \item Tech stack: frontend unknown, backend Golang, database SQLite.
+                    \item Copyright: NeetNeko claims no rights over user content.
+                    \item Data retention: all user data is deleted within 90 days of account deletion, except author fund records (see Security and Privacy).
+                \end{itemize}
+
+            \subsection{Assumptions and Dependencies}
+                \begin{itemize}
+                    \item NeetNeko expects about 500 daily users, with up to 2,000 on a busy day.
+                    \item NeetNeko will be hosted on a Dell PowerEdge R210 II with 8 GB RAM.
+                    \item NeetNeko will use self-hosted authentication that can run locally, meaning no Supabase or Firebase.
+                    \item NeetNeko will not process payments itself. Donations go through external platforms such as Ko-fi and Patreon.
+                    \item NeetNeko will be hosted locally and exposed to the internet via Cloudflare Tunnel, so there will be no separate content delivery network.
+                    \item NeetNeko has a one-time budget of 20,000 baht, allocated for advertisement only.
+                    Advertisement includes the initial purchase of rights to post selected novels, which may also
+                    include hiring artists for story covers and other artwork.
+                    \item NeetNeko will use Resend to send emails (e.g. password resets).
+                    \item NeetNeko will use Cloudflare Email Routing to receive support emails (e.g. ban appeals) at \texttt{support@neetneko.com}.
+                \end{itemize}
+
+        \section{Functional Requirement}
+            \subsection{Account}
+                \begin{itemize}
+                    \item \textbf{AT-SIGNUP-01} A user may sign up via OAuth (e.g. Google) or with an email and password.
+                    \item \textbf{AT-LOGIN-01} A user may log in via OAuth or with an email and password.
+                    \item \textbf{AT-LOGIN-02} A user may reset their password; a reset link will be sent by email.
+                    \item \textbf{AT-LOGOUT-01} A user may log out of their account.
+                    \item \textbf{AT-DELETE-01} A user may delete their account. All data related to the account will be deleted within 90 days, except author fund records.
+                    \item \textbf{AT-PROFILE-01} A user may change their username, bio and description.
+                    \item \textbf{AT-PROFILE-02} A user may upload a profile picture.
+                    \item \textbf{AT-PROFILE-03} A user may tag novels and chapters in their bio or profile to customize it, e.g. to show their favorite novels or their own novels.
+                \end{itemize}
+            \subsection{Reading}
+                \begin{itemize}
+                    \item \textbf{RD-FONT-01} A user may increase or decrease the font size.
+                    \item \textbf{RD-FONT-02} A user may change the font family.
+                    \item \textbf{RD-FONT-03} A user may change the font color.
+                    \item \textbf{RD-BG-01} A user may change the background color to a preset palette or their own color palette.
+                    \item \textbf{RD-PROGRESS-01} Reading progress is saved per chapter, not per line.
+                    \item \textbf{RD-PROGRESS-02} A user may resume reading from their last read chapter.
+                \end{itemize}
+            \subsection{Library}
+                \begin{itemize}
+                    \item \textbf{LIB-BOOKMARK-01} A user may add or remove any novel to or from their bookmarks.
+                    \item \textbf{LIB-BOOKMARK-02} A user may classify bookmarked novels into 3 categories: Reading, Promising and On-hold.
+                    \item \textbf{LIB-FOLLOW-01} A user may follow any novel.
+                    \item \textbf{LIB-FOLLOW-02} A user may unfollow any novel.
+                    \item \textbf{LIB-FOLLOW-03} A user may view a ``Recently Updated'' list in their Library, showing followed novels sorted by newest published chapter.
+                    \item \textbf{LIB-HISTORY-01} A user may track the novels they have read.
+                \end{itemize}
+            \subsection{Author Tools}
+                \begin{itemize}
+                    \item \textbf{AU-NOVEL-01} An author may create a novel.
+                    \item \textbf{AU-NOVEL-02} An author may update their novel.
+                    \item \textbf{AU-NOVEL-03} An author may delete their novel.
+                    \item \textbf{AU-CHAPTER-01} An author may write, save as draft, edit and delete chapters.
+                    \item \textbf{AU-CHAPTER-02} An author who is not yet trusted submits novels and chapters for Moderator approval (see MOD-TRUST-01).
+                    \item \textbf{AU-SCHEDULE-01} An author may schedule a publish date for a novel or chapter once it is approved, or at any time if they are a trusted author.
+                    \item \textbf{AU-VFX-01} An author may create, edit and delete VFX as their own assets.
+                    \item \textbf{AU-STATS-01} An author may view statistics for their novels.
+                \end{itemize}
+            \subsection{Revenue}
+                \begin{itemize}
+                    \item \textbf{RV-DONATION-01} An author may link their own donation pages (e.g. Ko-fi, Patreon) to their profile and novels.
+                    \item \textbf{RV-DONATION-02} A user may donate to an author through the author's linked donation pages.
+                    \item \textbf{RV-FUND-01} Once a novel reaches 1,000 readers, its author becomes eligible for funding from NeetNeko,
+                    if that month's budget allows. Only signed-in users count as readers; guests and bots are excluded.
+                    The fund only covers hiring an artist for the novel's cover and characters. No money is transferred
+                    to the author; the Owner pays the artist's commission directly.
+                    Each month, only the highest-ranked eligible novel in the monthly top 50 (see DS-RANK-02) is funded,
+                    with up to 4,000 baht of commissions. A funded novel cannot be funded again for 3 months;
+                    the fund goes to the next eligible novel in the ranking instead. The author fund is paid by the Owner and is separate from the advertising budget.
+                \end{itemize}
+            \subsection{Discovery}
+                \begin{itemize}
+                    \item \textbf{DS-SEARCH-01} A user may search novels by keyword in the title (e.g. ``I Was Reborn Into\ldots'' can be found with the keyword ``reborn'').
+                    \item \textbf{DS-SEARCH-02} A user may filter novels by tags.
+                    \item \textbf{DS-RANK-01} A user may view the top 50 novels of the month.
+                    \item \textbf{DS-RANK-02} The ranking is based on that month's activity, weighted 50\% views, 30\% follows and 20\% rating.
+                    Each value is normalized to a scale of 0 to 1 (divided by that month's highest value) before the weights are applied.
+                \end{itemize}
+            \subsection{Social}
+                \begin{itemize}
+                    \item \textbf{SOC-COMMENT-01} A user may comment on novels and chapters.
+                    \item \textbf{SOC-RATING-01} A user may rate a novel with a score from 1 to 5.
+                    \item \textbf{SOC-REVIEW-01} A user may write a review of a novel: a paragraph of the reader's own writing.
+                    \item \textbf{SOC-EDIT-01} A user may edit or delete their own comments, ratings and reviews.
+                    Edits overwrite the previous version, which is not saved. Edited items show an ``Edited'' label.
+                \end{itemize}
+            \subsection{Moderation}
+                \begin{itemize}
+                    \item \textbf{MOD-REPORT-01} A user may report novels, chapters, comments and other users.
+                    \item \textbf{MOD-REPORT-02} Reports on novels and chapters go to Moderators; reports on comments and users go to Community Managers.
+                    \item \textbf{MOD-APPROVE-01} A new author's first 3 chapters must be approved by a Moderator before they are published.
+                    A Moderator may approve or reject pending novels and chapters.
+                    \item \textbf{MOD-TRUST-01} Once an author has 3 approved chapters, they become a trusted author and may publish directly without approval.
+                    Their content is still handled through reports.
+                    \item \textbf{MOD-TRUST-02} A trusted author loses trusted status if a Moderator upholds a report against their content.
+                    Their new chapters then require approval again.
+                    \item \textbf{MOD-TRUST-03} An author who lost trusted status regains it after waiting one month and having 5 more chapters approved.
+                    Both conditions run at the same time: chapters approved during the waiting month count toward the 5.
+                    \item \textbf{MOD-APPROVE-02} A Moderator may approve or reject any image in novels and chapters.
+                    \item \textbf{MOD-HIDE-01} A Moderator may hide a novel.
+                    \item \textbf{CM-TIMEOUT-01} A Community Manager may time out a user who violates the rules.
+                    \item \textbf{CM-BAN-01} A Community Manager may ban a user who repeatedly violates the rules.
+                    \item \textbf{CM-APPEAL-01} A banned user may appeal by emailing support (e.g. \texttt{support@neetneko.com}).
+                    \item \textbf{OWN-APPOINT-01} The Owner may appoint and remove Moderators and Community Managers.
+                \end{itemize}
+        \section{Non-functional Requirement}
+            \subsection{Performance}
+                A newly loaded chapter page must load in under 2 seconds without cache or eager loading.
+                With eager loading, the next chapter (if it exists) is loaded in advance.
+                Popular chapters may be cached with Redis and should load in under 1 second.
+                Acceptance criteria: tests will mainly be performed in the Southeast Asia region.
+                Load times exclude time added by Cloudflare.
+            \subsection{Usability and Accessibility}
+                Users can use the app with one hand, and everything is readable on small screens.
+                Acceptance criteria: usable on an iPhone 16.
+            \subsection{Security and Privacy}
+                Passwords are hashed (algorithm to be determined).
+                Only data needed for NeetNeko's features is collected: email, profile (username, bio, picture),
+                reading history and progress, bookmarks and follows, reading settings, comments, ratings and reviews,
+                and per-novel view counts used for rankings and the author fund.
+                There is no tracking, no analytics, and no selling or sharing of user data.
+                All user data is deleted within 90 days of account deletion, except records of the Owner contacting
+                an author about the author fund, which may be kept.
+            \subsection{Reliability}
+                Uptime: 90\%. Backups are made every day. The server is still a single point of failure,
+                so a second device may be used solely to back up the database.
+            \subsection{Scalability}
+                Expected load: about 500 daily users on a normal day, up to 2,000 daily users on a busy day, and up to 1,000 novels, so horizontal scaling may not be needed,
+                except for regions outside Southeast Asia.
+            \subsection{Compatibility}
+                Firefox, Brave, Chrome and Safari are all supported. Firefox and Brave are tested first.
+            \subsection{Lightweight}
+                At the maximum number of users, at least 90\% of requests return a successful (200) response on the current server specs.
+                Page size and load time targets will be added later.
+
+        \section{External Interfaces}
+            \subsection{UI}
+            % UI: list key screens (home, novel page, reader, author dashboard); wireframes later.
+            % APIs: any public/internal API.
+            % Third-party services: auth, payment, email, storage/CDN.
+
+        \section{Data Requirement}
+            \sloppy
+            Data is stored in SQLite. UUIDs are stored as text, booleans as integers (0 or 1),
+            and enums as text limited by a \texttt{CHECK} constraint.
+            This schema covers the first version only. Tables for the library, social features,
+            reports, VFX and the author fund will be added once their priorities are decided.
+            \subsection{Enums}
+                \begin{description}
+                    \item[\texttt{role}] \texttt{user}, \texttt{moderator}, \texttt{community\_manager}, \texttt{owner}.
+                    \item[\texttt{review\_status}] \texttt{pending}, \texttt{approved}, \texttt{rejected}.
+                    \item[\texttt{chapter\_state}] \texttt{draft}, \texttt{submitted}, \texttt{scheduled}, \texttt{published}.
+                \end{description}
+            \subsection{Tables}
+                \begin{description}
+                    \item[\texttt{user}] \texttt{id} (primary key), \texttt{email} (unique), \texttt{password} (hash only, never the raw password),
+                    \texttt{username} (unique), \texttt{avatar\_url}, \texttt{bio}, \texttt{role} (default \texttt{user}),
+                    \texttt{trusted\_at}, \texttt{trust\_lost\_at}, \texttt{banned\_until}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{deleted\_at}.
+                    \item[\texttt{novel}] \texttt{id} (primary key), \texttt{author} (references \texttt{user}), \texttt{title}, \texttt{description},
+                    \texttt{cover\_url}, \texttt{review\_status} (default \texttt{pending}), \texttt{hidden} (default false), \texttt{publish\_at},
+                    \texttt{created\_at}, \texttt{updated\_at}.
+                    \item[\texttt{tag}] \texttt{id} (primary key, auto-increment), \texttt{title} (unique), \texttt{nsfw} (default false).
+                    \item[\texttt{novel\_tag}] \texttt{novel} (references \texttt{novel}), \texttt{tag} (references \texttt{tag}).
+                    Primary key: (\texttt{novel}, \texttt{tag}).
+                    \item[\texttt{chapter}] \texttt{id} (primary key), \texttt{novel} (references \texttt{novel}), \texttt{episode}, \texttt{title},
+                    \texttt{contents}, \texttt{state} (default \texttt{draft}), \texttt{publish\_at}, \texttt{created\_at}, \texttt{updated\_at}.
+                    (\texttt{novel}, \texttt{episode}) is unique.
+                    \item[\texttt{chapter\_review}] \texttt{id} (primary key, auto-increment), \texttt{chapter} (references \texttt{chapter}),
+                    \texttt{status}, \texttt{contents} (copy of the chapter text that was reviewed), \texttt{comment},
+                    \texttt{reviewer} (references \texttt{user}; empty while pending), \texttt{created\_at}.
+                    \item[\texttt{reading\_progress}] \texttt{user} (references \texttt{user}), \texttt{novel} (references \texttt{novel}),
+                    \texttt{chapter} (references \texttt{chapter}), \texttt{updated\_at}.
+                    Primary key: (\texttt{user}, \texttt{novel}). Covers RD-PROGRESS-01 and RD-PROGRESS-02.
+                \end{description}
+            \subsection{Chapter approval flow}
+                \begin{enumerate}
+                    \item An author who is not trusted submits a chapter: its state becomes \texttt{submitted},
+                    and a \texttt{chapter\_review} row is added with status \texttt{pending}.
+                    \item A Moderator approves or rejects the review, adding a comment if needed.
+                    The row stores the Moderator as \texttt{reviewer} and a copy of the text they reviewed.
+                    \item If rejected, the chapter goes back to \texttt{draft}. Resubmitting adds a new review row,
+                    so earlier reviews are kept.
+                    \item If approved, the chapter becomes \texttt{published}, or \texttt{scheduled} if it has a \texttt{publish\_at} date.
+                    \item Trusted authors skip review: their chapters go from \texttt{draft} to \texttt{published} or \texttt{scheduled}
+                    with no review row.
+                \end{enumerate}
+                Approved review rows are counted for MOD-TRUST-01 and MOD-TRUST-03.
+            \subsection{Retention and ownership}
+                User data is deleted within 90 days of account deletion (see Constraints); \texttt{deleted\_at} marks when
+                deletion was requested. Authors own their novel content. Backups follow the Reliability section.
+
+        \fussy
+        \section{Priorities}
+            \subsection{Implementation Order}
+                The backend is built layer by layer, in the numbered order below.
+                Cards move from left to right as work progresses.
+                \begin{center}
+                    \begin{tabular}{|p{0.27\textwidth}|p{0.27\textwidth}|p{0.27\textwidth}|}
+                        \hline
+                        \textbf{To Do} & \textbf{In Progress} & \textbf{Done} \\
+                        \hline
+                        &
+                        1. Model \newline
+                        2. Repository \newline
+                        3. Service \newline
+                        4. Handler \newline
+                        5. Config \newline
+                        6. Authentication
+                        & \\
+                        \hline
+                    \end{tabular}
+                \end{center}
+            % MoSCoW: Must / Should / Could / Won't for each functional requirement.
+
+        \section{Open Question}
+            \begin{itemize}
+                \item Which frontend framework will be used?
+                \item Which self-hosted authentication tool will be used (e.g. Authentik, Keycloak)?
+                \item Who handles ban appeals sent to support?
+            \end{itemize}
+            % Add more: what VFX includes, moderation rules.
+
+        \section{Contributions}
+            \begin{description}
+                \item[Pathadon.a] Project idea and vision; all product decisions and requirement content, including
+                user classes, operating environment, constraints, hosting, budget, author fund, moderation policy,
+                ranking weights and social features; the backend implementation order; the initial data schema and the final schema decisions,
+                such as keeping a copy of the reviewed chapter text.
+                \item[Claude] Suggested the document structure; reviewed drafts; fixed grammar, wording and
+                LaTeX formatting; assigned requirement IDs; raised open questions and inconsistencies; and suggested
+                some details that were then approved by Pathadon.a, such as the Recently Updated list, ranking
+                normalization, and report routing to Moderators and Community Managers.
+                Reviewed the data schema against the requirements and suggested changes that were then approved by
+                Pathadon.a, such as a separate chapter review table, chapter IDs and the reading progress table;
+                and wrote the Data Requirement section from the approved schema.
+            \end{description}
+
+        \section{Revision History}
+            Any change after version 1.00 is recorded here.
+            \begin{center}
+                \begin{tabular}{|l|l|p{0.22\textwidth}|p{0.38\textwidth}|}
+                    \hline
+                    \textbf{Version} & \textbf{Date} & \textbf{Author} & \textbf{Changes} \\
+                    \hline
+                    1.00 & 2026-12-16 & Pathadon.a, Claude & First version. \\
+                    \hline
+                    1.01 & 2026-12-16 & Claude & Shortened the author name ``Claude (Anthropic)'' to ``Claude''. \\
+                    \hline
+                \end{tabular}
+            \end{center}
+\end{document}

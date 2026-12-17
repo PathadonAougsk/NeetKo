@@ -1,0 +1,179 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"neetneko/backend/internal/model"
+	"sort"
+	"strings"
+	"time"
+)
+
+// CreateTableNovel creates the novel table if it does not exist yet.
+// It is safe to call on every startup.
+func CreateTableNovel(ctx context.Context) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS novel (
+			id text PRIMARY KEY,
+			author text NOT NULL REFERENCES user(id),
+			title text UNIQUE,
+			description text,
+			cover_url text,
+			review_status text NOT NULL CHECK(review_status IN ('pending', 'approved', 'rejected')) DEFAULT 'pending',
+			hidden integer NOT NULL DEFAULT 0,
+			publish_at datetime,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL);
+	`)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// InsertNovel creates a new novel by the user with ID authorID.
+// description and coverURL may be empty strings.
+// It assumes the caller has checked that authorID and title are not empty.
+// It fails if the title is already taken.
+func InsertNovel(ctx context.Context, authorID string, title string, description string, coverURL string) error {
+	db := GetDbInstance()
+	m := model.NewNovel(authorID, title, description, coverURL)
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO novel (id, author, title, description, cover_url, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?);`,
+		m.ID,
+		m.AuthorID,
+		m.Title,
+		m.Description,
+		m.CoverURL,
+		m.CreatedAt,
+		m.UpdatedAt,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// QueryNovel looks up the novel with the given ID and returns it.
+// It returns sql.ErrNoRows if there is no novel with that ID.
+func QueryNovel(ctx context.Context, novelID string) (*model.Novel, error) {
+	db := GetDbInstance()
+
+	// List the columns instead of SELECT *, so the order always matches Scan.
+	row := db.QueryRowContext(ctx, `
+		SELECT id, author, title, description, cover_url, review_status,
+		       hidden, publish_at, created_at, updated_at
+		FROM novel
+		WHERE id = ?;
+	`, novelID)
+
+	var n model.Novel
+	err := row.Scan(
+		&n.ID,
+		&n.AuthorID,
+		&n.Title,
+		&n.Description,
+		&n.CoverURL,
+		&n.ReviewStatus,
+		&n.Hidden,
+		&n.PublishAt,
+		&n.CreatedAt,
+		&n.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err // sql.ErrNoRows when the novel does not exist
+	}
+
+	return &n, nil
+}
+
+// novelColumns maps the Novel fields that UpdateNovel may change to their
+// column names in the novel table. ID, AuthorID and CreatedAt are left out on
+// purpose, and updated_at is set automatically.
+var novelColumns = map[string]string{
+	"Title":        "title",
+	"Description":  "description",
+	"CoverURL":     "cover_url",
+	"ReviewStatus": "review_status",
+	"Hidden":       "hidden",
+	"PublishAt":    "publish_at",
+}
+
+// UpdateNovel changes the given fields of the novel with ID novelID.
+// changes maps a Novel field name to its new value, e.g.
+//
+//	UpdateNovel(ctx, id, map[string]any{"Title": "New title", "Hidden": true})
+//
+// updated_at is set to now. It returns sql.ErrNoRows if there is no novel
+// with that ID.
+func UpdateNovel(ctx context.Context, novelID string, changes map[string]any) error {
+	if len(changes) == 0 {
+		return errors.New("no fields to update")
+	}
+
+	fields := make([]string, 0, len(changes))
+	for field := range changes {
+		if !model.NovelAcceptableEdit[field] {
+			return fmt.Errorf("field %q cannot be changed", field)
+		}
+		fields = append(fields, field)
+	}
+	sort.Strings(fields)
+
+	sets := make([]string, 0, len(fields)+1)
+	args := make([]any, 0, len(fields)+2)
+	for _, field := range fields {
+		value := changes[field]
+		sets = append(sets, novelColumns[field]+" = ?")
+		args = append(args, value)
+	}
+
+	sets = append(sets, "updated_at = ?")
+	args = append(args, time.Now().UTC())
+	args = append(args, novelID)
+
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx,
+		"UPDATE novel SET "+strings.Join(sets, ", ")+" WHERE id = ?;",
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+
+	return tx.Commit()
+}

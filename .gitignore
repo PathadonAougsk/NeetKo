@@ -1,0 +1,6 @@
+# LaTeX build files
+*.aux
+*.log
+
+# SQLite database (WAL mode also creates -wal and -shm files)
+Neetko.db*
