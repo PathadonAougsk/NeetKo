@@ -16,6 +16,14 @@ type Chapter struct {
 	UpdatedAt time.Time
 }
 
+type ChapterSimplify struct {
+	NovelID   string
+	Episode   int
+	Title     string
+	State     ChapterState
+	PublishAt *time.Time
+}
+
 // NewChapter builds a new Chapter for the novel with ID novelID.
 // ID is a random UUID v4, State is ChapterDraft, PublishAt is nil,
 // and CreatedAt and UpdatedAt are set to now (UTC).

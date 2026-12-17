@@ -133,7 +133,7 @@ func UpdateNovel(ctx context.Context, novelID string, changes map[string]any) er
 
 	fields := make([]string, 0, len(changes))
 	for field := range changes {
-		if !model.NovelAcceptableEdit[field] {
+		if _, ok := novelColumns[field]; !ok {
 			return fmt.Errorf("field %q cannot be changed", field)
 		}
 		fields = append(fields, field)

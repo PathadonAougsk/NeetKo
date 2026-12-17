@@ -14,3 +14,11 @@ func NewTag(title string, nsfw bool) Tag {
 		NSFW:  nsfw,
 	}
 }
+
+func (t Tag) ConvertNSFWToInt() int {
+	if t.NSFW {
+		return 1
+	} else {
+		return 0
+	}
+}

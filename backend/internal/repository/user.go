@@ -8,7 +8,6 @@ import (
 	"neetneko/backend/internal/model"
 	"sort"
 	"strings"
-	"time"
 )
 
 // CreateTableUser creates the user table if it does not exist yet.
@@ -111,7 +110,7 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 
 	fields := make([]string, 0, len(changes))
 	for field := range changes {
-		if !model.UserAcceptableEdit[field] {
+		if _, ok := userColumns[field]; !ok {
 			return fmt.Errorf("field %q cannot be changed", field)
 		}
 		fields = append(fields, field)
@@ -124,24 +123,9 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 	args := make([]any, 0, len(fields)+2)
 	for _, field := range fields {
 		value := changes[field]
-		if field == "Password" {
-			raw, ok := value.(string)
-			if !ok {
-				return errors.New("Password must be a string")
-			}
-			hash, err := model.HashPassword(raw)
-			if err != nil {
-				return err
-			}
-			value = hash
-		}
 		sets = append(sets, userColumns[field]+" = ?")
 		args = append(args, value)
 	}
-
-	sets = append(sets, "updated_at = ?")
-	args = append(args, time.Now().UTC())
-	args = append(args, username)
 
 	db := GetDbInstance()
 	tx, err := db.BeginTx(ctx, nil)
@@ -151,7 +135,7 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 	defer tx.Rollback()
 
 	result, err := tx.ExecContext(ctx,
-		"UPDATE user SET "+strings.Join(sets, ", ")+" WHERE username = ?;",
+		"UPDATE tag SET "+strings.Join(sets, ", ")+" WHERE id = ?;",
 		args...,
 	)
 	if err != nil {

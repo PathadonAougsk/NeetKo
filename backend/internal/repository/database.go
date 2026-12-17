@@ -9,10 +9,13 @@ import (
 )
 
 var database *sql.DB
+
 var dbOnce sync.Once
 
-// An atomic function that return *sql.DB. If there is any error the function will
-// throw log.Fatal result in program closed.
+// GetDbInstance returns the shared database (./Neetko.db), opening it on the
+// first call. It is safe to call from several goroutines. Foreign keys are
+// turned on. If the database cannot be opened, it calls log.Fatal, which
+// stops the program.
 func GetDbInstance() *sql.DB {
 	dbOnce.Do(func() {
 		if database == nil {

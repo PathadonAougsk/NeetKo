@@ -1,0 +1,219 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"neetneko/backend/internal/model"
+	"time"
+)
+
+// ErrChapterNotDraft is returned by InsertChapterReview when the chapter is
+// not a draft, e.g. it is already submitted or published.
+var ErrChapterNotDraft = errors.New("chapter is not a draft")
+
+// ErrBadReviewStatus is returned by UpdateChapterReview when the new status is
+// not approved or rejected.
+var ErrBadReviewStatus = errors.New("review status must be approved or rejected")
+
+// CreateTableChapterReview creates the chapter_review table if it does not
+// exist yet. A chapter can have many reviews (one per submission), but at most
+// one pending at a time. Deleting a chapter also deletes its reviews.
+// It is safe to call on every startup.
+func CreateTableChapterReview(ctx context.Context) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS chapter_review (
+			id integer PRIMARY KEY AUTOINCREMENT,
+			chapter text NOT NULL REFERENCES chapter(id) ON DELETE CASCADE,
+			status text NOT NULL CHECK(status IN ('pending', 'approved', 'rejected')) DEFAULT 'pending',
+			contents text NOT NULL,
+			comment text NOT NULL DEFAULT '',
+			reviewer text REFERENCES user(id),
+			created_at datetime NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS chapter_review_one_pending
+		ON chapter_review (chapter) WHERE status = 'pending';
+	`)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// QueryStatusChapterReviews lists the chapter reviews with the given status
+// ("pending", "approved" or "rejected"), oldest first. Use "pending" for the
+// moderators' queue. It returns an empty slice if none match.
+func QueryStatusChapterReviews(ctx context.Context, status string) ([]model.ChapterReview, error) {
+	db := GetDbInstance()
+
+	// List the columns instead of SELECT *, so the order always matches Scan.
+	rows, err := db.QueryContext(ctx, `
+		SELECT id, chapter, status, contents, comment, reviewer, created_at
+		FROM chapter_review
+		WHERE status = ?
+		ORDER BY created_at, id;
+	`, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	r := make([]model.ChapterReview, 0)
+
+	for rows.Next() {
+		var tmp model.ChapterReview
+		err := rows.Scan(
+			&tmp.ID,
+			&tmp.ChapterID,
+			&tmp.Status,
+			&tmp.Contents,
+			&tmp.Comment,
+			&tmp.ReviewerID, // *string, so NULL scans as nil
+			&tmp.CreatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		r = append(r, tmp)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return r, nil
+}
+
+// InsertChapterReview submits the chapter with ID chapterID for review: the
+// chapter's state becomes submitted, and a pending review is added holding a
+// copy of the chapter's current contents. Both happen together or not at all.
+// It returns the new review's ID.
+//
+// It returns sql.ErrNoRows if there is no such chapter, and ErrChapterNotDraft
+// if the chapter is not a draft. Deciding whether the author is trusted (and so
+// skips review) is up to the caller.
+func InsertChapterReview(ctx context.Context, chapterID string) (int64, error) {
+	r := model.NewChapterReview(chapterID, "") // contents are copied in SQL below
+
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `
+		UPDATE chapter SET state = 'submitted', updated_at = ?
+		WHERE id = ? AND state = 'draft';`,
+		r.CreatedAt,
+		chapterID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		// Tell "no such chapter" apart from "not a draft".
+		var state string
+		err := tx.QueryRowContext(ctx, `SELECT state FROM chapter WHERE id = ?;`, chapterID).Scan(&state)
+		if err != nil {
+			return 0, err // sql.ErrNoRows when the chapter does not exist
+		}
+		return 0, ErrChapterNotDraft
+	}
+
+	result, err = tx.ExecContext(ctx, `
+		INSERT INTO chapter_review (chapter, status, contents, created_at)
+		SELECT id, ?, contents, ?
+		FROM chapter
+		WHERE id = ?;`,
+		r.Status,
+		r.CreatedAt,
+		chapterID,
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// UpdateChapterReview records a moderator's decision on the pending review
+// with ID reviewID. status must be model.ReviewApproved or
+// model.ReviewRejected; comment may be empty. The chapter moves on with it,
+// in the same transaction:
+//   - rejected: the chapter goes back to draft.
+//   - approved: the chapter becomes published, or scheduled if it has a
+//     publish_at date.
+//
+// It returns ErrBadReviewStatus for any other status, and sql.ErrNoRows if
+// there is no pending review with that ID (it may already be decided).
+func UpdateChapterReview(ctx context.Context, reviewID int64, status model.ReviewStatus, reviewerID string, comment string) error {
+	if status != model.ReviewApproved && status != model.ReviewRejected {
+		return ErrBadReviewStatus
+	}
+
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Only a pending review can be decided, so a review is never decided twice.
+	result, err := tx.ExecContext(ctx, `
+		UPDATE chapter_review SET status = ?, reviewer = ?, comment = ?
+		WHERE id = ? AND status = 'pending';`,
+		status,
+		reviewerID,
+		comment,
+		reviewID,
+	)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+
+	newState := `'draft'`
+	if status == model.ReviewApproved {
+		newState = `CASE WHEN publish_at IS NULL THEN 'published' ELSE 'scheduled' END`
+	}
+
+	_, err = tx.ExecContext(ctx, `
+		UPDATE chapter SET state = `+newState+`, updated_at = ?
+		WHERE id = (SELECT chapter FROM chapter_review WHERE id = ?);`,
+		time.Now().UTC(),
+		reviewID,
+	)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
