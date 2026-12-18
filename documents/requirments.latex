@@ -4,7 +4,7 @@
 \begin{document}
     \title {Software Soft Requirement}
     \author {Pathadon.a \and Claude}
-    \date {Version 1.01 \\ 16 December 2026}
+    \date {Version 1.02 \\ 18 December 2026}
         \maketitle
         \section{Introduction}
             \subsection{Purpose}
@@ -212,7 +212,7 @@
                     \texttt{trusted\_at}, \texttt{trust\_lost\_at}, \texttt{banned\_until}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{deleted\_at}.
                     \item[\texttt{novel}] \texttt{id} (primary key), \texttt{author} (references \texttt{user}), \texttt{title}, \texttt{description},
                     \texttt{cover\_url}, \texttt{review\_status} (default \texttt{pending}), \texttt{hidden} (default false), \texttt{publish\_at},
-                    \texttt{created\_at}, \texttt{updated\_at}.
+                    \texttt{created\_at}, \texttt{updated\_at}, \texttt{deleted\_at} (deletion deadline; empty if not being deleted).
                     \item[\texttt{tag}] \texttt{id} (primary key, auto-increment), \texttt{title} (unique), \texttt{nsfw} (default false).
                     \item[\texttt{novel\_tag}] \texttt{novel} (references \texttt{novel}), \texttt{tag} (references \texttt{tag}).
                     Primary key: (\texttt{novel}, \texttt{tag}).
@@ -239,9 +239,25 @@
                     with no review row.
                 \end{enumerate}
                 Approved review rows are counted for MOD-TRUST-01 and MOD-TRUST-03.
+            \subsection{Deleting chapters, novels and accounts}
+                Rows that depend on a chapter, novel or user are removed by \texttt{ON DELETE CASCADE} on the child table,
+                so the delete itself is a single statement.
+                \begin{description}
+                    \item[Chapter (AU-CHAPTER-01)] Deletes the chapter. Its \texttt{chapter\_review} rows and every
+                    \texttt{reading\_progress} row that points to it are removed by cascade.
+                    \item[Novel (AU-NOVEL-03)] Deleting a novel sets its \texttt{deleted\_at} to a deadline 90 days later.
+                    Until then the author can cancel by clearing \texttt{deleted\_at}. A periodic cleanup job deletes every
+                    novel whose deadline has passed; its chapters and their \texttt{chapter\_review} rows,
+                    its \texttt{novel\_tag} rows, and every \texttt{reading\_progress} row for the novel are removed by cascade.
+                    \item[Account (AT-DELETE-01)] Deleting an account sets the user's \texttt{deleted\_at} to a deadline 90 days later,
+                    and the user can cancel until then. A periodic cleanup job deletes every user whose deadline has passed.
+                    The novels they wrote (with everything under them, as above) and their \texttt{reading\_progress} rows are
+                    removed by cascade. Chapter reviews they decided are kept, with \texttt{reviewer} emptied.
+                \end{description}
+                All three are implemented in the repository layer.
             \subsection{Retention and ownership}
-                User data is deleted within 90 days of account deletion (see Constraints); \texttt{deleted\_at} marks when
-                deletion was requested. Authors own their novel content. Backups follow the Reliability section.
+                User data is deleted within 90 days of account deletion (see Constraints); \texttt{deleted\_at} holds the
+                deletion deadline (see Deleting chapters, novels and accounts). Authors own their novel content. Backups follow the Reliability section.
 
         \fussy
         \section{Priorities}
@@ -279,7 +295,7 @@
                 \item[Pathadon.a] Project idea and vision; all product decisions and requirement content, including
                 user classes, operating environment, constraints, hosting, budget, author fund, moderation policy,
                 ranking weights and social features; the backend implementation order; the initial data schema and the final schema decisions,
-                such as keeping a copy of the reviewed chapter text.
+                such as keeping a copy of the reviewed chapter text and the 90-day delay before a novel is deleted, and deleting an author's novels with their account.
                 \item[Claude] Suggested the document structure; reviewed drafts; fixed grammar, wording and
                 LaTeX formatting; assigned requirement IDs; raised open questions and inconsistencies; and suggested
                 some details that were then approved by Pathadon.a, such as the Recently Updated list, ranking
@@ -287,6 +303,7 @@
                 Reviewed the data schema against the requirements and suggested changes that were then approved by
                 Pathadon.a, such as a separate chapter review table, chapter IDs and the reading progress table;
                 and wrote the Data Requirement section from the approved schema.
+                Described how chapters and novels are deleted, which Pathadon.a asked to add to the document.
             \end{description}
 
         \section{Revision History}
@@ -299,6 +316,8 @@
                     1.00 & 2026-12-16 & Pathadon.a, Claude & First version. \\
                     \hline
                     1.01 & 2026-12-16 & Claude & Shortened the author name ``Claude (Anthropic)'' to ``Claude''. \\
+                    \hline
+                    1.02 & 2026-12-18 & Pathadon.a, Claude & Added ``Deleting chapters, novels and accounts'' to Data Requirement and \texttt{deleted\_at} to the \texttt{novel} table. \\
                     \hline
                 \end{tabular}
             \end{center}

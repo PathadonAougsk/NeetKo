@@ -8,8 +8,10 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+// database is the shared connection pool returned by GetDbInstance.
 var database *sql.DB
 
+// dbOnce makes sure GetDbInstance opens the database only once.
 var dbOnce sync.Once
 
 // GetDbInstance returns the shared database (./Neetko.db), opening it on the

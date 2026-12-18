@@ -18,7 +18,8 @@ var ErrBadReviewStatus = errors.New("review status must be approved or rejected"
 
 // CreateTableChapterReview creates the chapter_review table if it does not
 // exist yet. A chapter can have many reviews (one per submission), but at most
-// one pending at a time. Deleting a chapter also deletes its reviews.
+// one pending at a time. Deleting a chapter also deletes its reviews; deleting
+// the reviewer keeps the review and empties its reviewer.
 // It is safe to call on every startup.
 func CreateTableChapterReview(ctx context.Context) error {
 	db := GetDbInstance()
@@ -35,7 +36,7 @@ func CreateTableChapterReview(ctx context.Context) error {
 			status text NOT NULL CHECK(status IN ('pending', 'approved', 'rejected')) DEFAULT 'pending',
 			contents text NOT NULL,
 			comment text NOT NULL DEFAULT '',
-			reviewer text REFERENCES user(id),
+			reviewer text REFERENCES user(id) ON DELETE SET NULL,
 			created_at datetime NOT NULL
 		);
 		CREATE UNIQUE INDEX IF NOT EXISTS chapter_review_one_pending
@@ -213,6 +214,38 @@ func UpdateChapterReview(ctx context.Context, reviewID int64, status model.Revie
 	)
 	if err != nil {
 		return err
+	}
+
+	return tx.Commit()
+}
+
+// DeleteChapterReview deletes the chapter review with ID reviewID. The
+// chapter's state is left as it is, so deleting a pending review does not
+// move a submitted chapter back to draft; that is up to the caller.
+// It returns sql.ErrNoRows if there is no review with that ID.
+func DeleteChapterReview(ctx context.Context, reviewID int64) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `
+		DELETE FROM chapter_review
+		WHERE id = ?;`,
+		reviewID,
+	)
+	if err != nil {
+		return err
+	}
+
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
 	}
 
 	return tx.Commit()

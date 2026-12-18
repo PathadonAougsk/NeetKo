@@ -171,3 +171,34 @@ func UpdateTag(ctx context.Context, id int64, changes map[string]any) error {
 
 	return tx.Commit()
 }
+
+// DeleteTag deletes the tag with ID id. Novels that had the tag lose it too,
+// because novel_tag rows are deleted with it.
+// It returns sql.ErrNoRows if there is no tag with that ID.
+func DeleteTag(ctx context.Context, id int64) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `
+		DELETE FROM tag
+		WHERE id = ?;`,
+		id,
+	)
+	if err != nil {
+		return err
+	}
+
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+
+	return tx.Commit()
+}

@@ -14,6 +14,7 @@ type Novel struct {
 	PublishAt    *time.Time   // nil = no scheduled publish time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	DeletedAt    *time.Time // nil = not marked for deletion
 }
 
 // NovelAcceptableEdit lists the Novel fields that UpdateNovel is allowed to
@@ -26,6 +27,7 @@ var NovelAcceptableEdit = map[string]bool{
 	"ReviewStatus": true,
 	"Hidden":       true,
 	"PublishAt":    true,
+	"DeletedAt":    true,
 }
 
 // NewNovel builds a new Novel by the user with ID authorID.

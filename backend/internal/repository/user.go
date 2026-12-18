@@ -8,6 +8,7 @@ import (
 	"neetneko/backend/internal/model"
 	"sort"
 	"strings"
+	"time"
 )
 
 // CreateTableUser creates the user table if it does not exist yet.
@@ -45,6 +46,8 @@ func CreateTableUser(ctx context.Context) error {
 }
 
 // QueryUser looks up the user with the given username and returns it.
+// A user waiting to be deleted is still returned, with DeletedAt set; hiding
+// them is up to the caller.
 // It returns sql.ErrNoRows if there is no user with that username.
 func QueryUser(ctx context.Context, username string) (*model.User, error) {
 	db := GetDbInstance()
@@ -101,8 +104,9 @@ var userColumns = map[string]string{
 //
 //	UpdateUser(ctx, "neko", map[string]any{"Bio": "hi", "AvatarURL": "https://..."})
 //
-// A "Password" value is the raw password; it is hashed here, like in InsertUser.
-// updated_at is set to now unless "UpdatedAt" is given.
+// A "Password" value is the raw password (a string); it is hashed here, like
+// in InsertUser. updated_at is set to now. It returns sql.ErrNoRows if there is
+// no user with that username.
 func UpdateUser(ctx context.Context, username string, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
@@ -123,9 +127,24 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 	args := make([]any, 0, len(fields)+2)
 	for _, field := range fields {
 		value := changes[field]
+		if field == "Password" {
+			raw, ok := value.(string)
+			if !ok {
+				return errors.New("password must be a string")
+			}
+			hash, err := model.HashPassword(raw)
+			if err != nil {
+				return err
+			}
+			value = hash
+		}
 		sets = append(sets, userColumns[field]+" = ?")
 		args = append(args, value)
 	}
+
+	sets = append(sets, "updated_at = ?")
+	args = append(args, time.Now().UTC())
+	args = append(args, username)
 
 	db := GetDbInstance()
 	tx, err := db.BeginTx(ctx, nil)
@@ -135,7 +154,7 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 	defer tx.Rollback()
 
 	result, err := tx.ExecContext(ctx,
-		"UPDATE tag SET "+strings.Join(sets, ", ")+" WHERE id = ?;",
+		"UPDATE user SET "+strings.Join(sets, ", ")+" WHERE username = ?;",
 		args...,
 	)
 	if err != nil {
@@ -186,6 +205,66 @@ func InsertUser(ctx context.Context, username string, password string, email str
 	)
 	if err != nil {
 		return err
+	}
+
+	return tx.Commit()
+}
+
+// DeleteUsers permanently deletes every user whose deletion deadline
+// (deleted_at, set by ScheduleUserDeletion) is before today, comparing dates
+// only (UTC). Their novels (with everything under them) and reading progress
+// are deleted with them by ON DELETE CASCADE, and chapter reviews they decided
+// keep the review but lose the reviewer. Meant to run as a periodic cleanup job; finding nothing to delete
+// is not an error.
+func DeleteUsers(ctx context.Context) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Only delete based on date not time.
+	_, err = tx.ExecContext(ctx,
+		"DELETE FROM user WHERE deleted_at < date('now');",
+	)
+
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// ScheduleUserDeletion marks the account of the user with ID userID for
+// deletion (AT-DELETE-01) by setting deleted_at to 90 days from now (UTC).
+// DeleteUsers deletes it once that date has passed. To cancel, set DeletedAt
+// to nil with UpdateUser. It returns sql.ErrNoRows if there is no user with
+// that ID.
+func ScheduleUserDeletion(ctx context.Context, userID string) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx,
+		"UPDATE user SET deleted_at = ? WHERE id = ?;",
+		time.Now().UTC().AddDate(0, 0, 90), userID,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if n <= 0 {
+		return sql.ErrNoRows
 	}
 
 	return tx.Commit()

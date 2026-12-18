@@ -12,7 +12,8 @@ import (
 )
 
 // CreateTableNovel creates the novel table if it does not exist yet.
-// It is safe to call on every startup.
+// Deleting a user also deletes the novels they wrote. It is safe to call on
+// every startup.
 func CreateTableNovel(ctx context.Context) error {
 	db := GetDbInstance()
 	tx, err := db.BeginTx(ctx, nil)
@@ -24,7 +25,7 @@ func CreateTableNovel(ctx context.Context) error {
 	_, err = tx.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS novel (
 			id text PRIMARY KEY,
-			author text NOT NULL REFERENCES user(id),
+			author text NOT NULL REFERENCES user(id) ON DELETE CASCADE,
 			title text UNIQUE,
 			description text,
 			cover_url text,
@@ -32,7 +33,9 @@ func CreateTableNovel(ctx context.Context) error {
 			hidden integer NOT NULL DEFAULT 0,
 			publish_at datetime,
 			created_at datetime NOT NULL,
-			updated_at datetime NOT NULL);
+			updated_at datetime NOT NULL,
+			deleted_at datetime
+			);
 	`)
 	if err != nil {
 		return err
@@ -75,6 +78,8 @@ func InsertNovel(ctx context.Context, authorID string, title string, description
 }
 
 // QueryNovel looks up the novel with the given ID and returns it.
+// A novel waiting to be deleted is still returned, with DeletedAt set; hiding
+// it is up to the caller.
 // It returns sql.ErrNoRows if there is no novel with that ID.
 func QueryNovel(ctx context.Context, novelID string) (*model.Novel, error) {
 	db := GetDbInstance()
@@ -82,7 +87,7 @@ func QueryNovel(ctx context.Context, novelID string) (*model.Novel, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
 	row := db.QueryRowContext(ctx, `
 		SELECT id, author, title, description, cover_url, review_status,
-		       hidden, publish_at, created_at, updated_at
+		       hidden, publish_at, created_at, updated_at, deleted_at
 		FROM novel
 		WHERE id = ?;
 	`, novelID)
@@ -99,6 +104,7 @@ func QueryNovel(ctx context.Context, novelID string) (*model.Novel, error) {
 		&n.PublishAt,
 		&n.CreatedAt,
 		&n.UpdatedAt,
+		&n.DeletedAt, // *time.Time, so NULL scans as nil
 	)
 	if err != nil {
 		return nil, err // sql.ErrNoRows when the novel does not exist
@@ -117,6 +123,7 @@ var novelColumns = map[string]string{
 	"ReviewStatus": "review_status",
 	"Hidden":       "hidden",
 	"PublishAt":    "publish_at",
+	"DeletedAt":    "deleted_at",
 }
 
 // UpdateNovel changes the given fields of the novel with ID novelID.
@@ -172,6 +179,64 @@ func UpdateNovel(ctx context.Context, novelID string, changes map[string]any) er
 		return err
 	}
 	if n == 0 {
+		return sql.ErrNoRows
+	}
+
+	return tx.Commit()
+}
+
+// DeleteNovels permanently deletes every novel whose deletion deadline
+// (deleted_at, set by ScheduleNovelDeletion) is before today, comparing dates
+// only (UTC). Their chapters, chapter reviews, tags and reading progress are
+// deleted with them by ON DELETE CASCADE. Meant to run as a periodic cleanup
+// job; finding nothing to delete is not an error.
+func DeleteNovels(ctx context.Context) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Only delete based on date not time.
+	_, err = tx.ExecContext(ctx,
+		"DELETE FROM novel WHERE deleted_at < date('now');",
+	)
+
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// ScheduleNovelDeletion marks the novel with ID novelID for deletion by
+// setting deleted_at to 90 days from now (UTC). DeleteNovels deletes it once
+// that date has passed. To cancel, set DeletedAt to nil with UpdateNovel.
+// It returns sql.ErrNoRows if there is no novel with that ID.
+func ScheduleNovelDeletion(ctx context.Context, novelID string) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx,
+		"UPDATE novel SET deleted_at = ? WHERE id = ?;",
+		time.Now().UTC().AddDate(0, 0, 90), novelID,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if n <= 0 {
 		return sql.ErrNoRows
 	}
 

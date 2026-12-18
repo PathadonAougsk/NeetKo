@@ -13,7 +13,7 @@ import (
 
 // CreateTableChapter creates the chapter table if it does not exist yet, with a
 // unique index so a novel cannot have two chapters with the same episode.
-// It is safe to call on every startup.
+// Deleting a novel also deletes its chapters. It is safe to call on every startup.
 func CreateTableChapter(ctx context.Context) error {
 	db := GetDbInstance()
 	tx, err := db.BeginTx(ctx, nil)
@@ -25,7 +25,7 @@ func CreateTableChapter(ctx context.Context) error {
 	_, err = tx.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS chapter (
 			id text PRIMARY KEY,
-			novel text NOT NULL REFERENCES novel(id),
+			novel text NOT NULL REFERENCES novel(id) ON DELETE CASCADE,
 			episode integer NOT NULL,
 			title text NOT NULL,
 			contents text,
@@ -216,6 +216,39 @@ func UpdateChapter(ctx context.Context, novelID string, episode int, changes map
 	result, err := tx.ExecContext(ctx,
 		"UPDATE chapter SET "+strings.Join(sets, ", ")+" WHERE novel = ? AND episode = ?;",
 		args...,
+	)
+	if err != nil {
+		return err
+	}
+
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+
+	return tx.Commit()
+}
+
+// DeleteChapter deletes the chapter with the given episode in the novel with
+// ID novelID. Its chapter_review rows and any reading_progress rows pointing
+// to it are deleted with it by ON DELETE CASCADE.
+// It returns sql.ErrNoRows if there is no such chapter.
+func DeleteChapter(ctx context.Context, novelID string, episode int) error {
+	db := GetDbInstance()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `
+		DELETE FROM chapter
+		WHERE novel = ? AND episode = ?;`,
+		novelID,
+		episode,
 	)
 	if err != nil {
 		return err
