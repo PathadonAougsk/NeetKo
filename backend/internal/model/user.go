@@ -26,7 +26,7 @@ type User struct {
 	DeletedAt   *time.Time
 }
 
-// UserAcceptableEdit lists the User fields that UpdateUser is allowed to change.
+// UserAcceptableEdit lists the User fields that UserRepository.Update is allowed to change.
 // A field that is missing here (like ID) can never be changed.
 var UserAcceptableEdit = map[string]bool{
 	"Email":       true,

@@ -8,12 +8,21 @@ import (
 	"strings"
 )
 
-// CreateTableNovelTag creates the novel_tag table if it does not exist yet.
+// NovelTagRepository reads and writes the novel_tag table.
+type NovelTagRepository struct {
+	db *sql.DB
+}
+
+// NewNovelTagRepository returns a NovelTagRepository that uses db.
+func NewNovelTagRepository(db *sql.DB) *NovelTagRepository {
+	return &NovelTagRepository{db: db}
+}
+
+// CreateTable creates the novel_tag table if it does not exist yet.
 // Each row puts one tag on one novel. Deleting a novel or a tag also deletes
 // its rows here. It is safe to call on every startup.
-func CreateTableNovelTag(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *NovelTagRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -34,14 +43,13 @@ func CreateTableNovelTag(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// InsertNovelTag puts the tag with ID tagID on the novel with ID novelID.
+// Insert puts the tag with ID tagID on the novel with ID novelID.
 // Adding a tag the novel already has does nothing and is not an error.
 // It fails if the novel or the tag does not exist.
-func InsertNovelTag(ctx context.Context, novelID string, tagID int64) error {
-	db := GetDbInstance()
+func (r *NovelTagRepository) Insert(ctx context.Context, novelID string, tagID int64) error {
 	nt := model.NewNovelTag(novelID, tagID)
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -60,11 +68,10 @@ func InsertNovelTag(ctx context.Context, novelID string, tagID int64) error {
 	return tx.Commit()
 }
 
-// DeleteNovelTag takes the tag with ID tagID off the novel with ID novelID.
+// Delete takes the tag with ID tagID off the novel with ID novelID.
 // It returns sql.ErrNoRows if the novel did not have that tag.
-func DeleteNovelTag(ctx context.Context, novelID string, tagID int64) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *NovelTagRepository) Delete(ctx context.Context, novelID string, tagID int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -93,10 +100,8 @@ func DeleteNovelTag(ctx context.Context, novelID string, tagID int64) error {
 
 // QueryTagsOfNovel returns the tags on the novel with ID novelID, sorted by
 // title. It returns an empty slice if the novel has no tags.
-func QueryTagsOfNovel(ctx context.Context, novelID string) ([]model.Tag, error) {
-	db := GetDbInstance()
-
-	rows, err := db.QueryContext(ctx, `
+func (r *NovelTagRepository) QueryTagsOfNovel(ctx context.Context, novelID string) ([]model.Tag, error) {
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT tag.id, tag.title, tag.nsfw
 		FROM novel_tag
 		JOIN tag ON tag.id = novel_tag.tag
@@ -134,7 +139,7 @@ func QueryTagsOfNovel(ctx context.Context, novelID string) ([]model.Tag, error) 
 // QueryNovelIDsWithTags returns the IDs of the novels that have every tag in
 // tagIDs (for filtering novels by tags, DS-SEARCH-02). Duplicate IDs in tagIDs
 // are ignored. It returns an empty slice if no novel matches.
-func QueryNovelIDsWithTags(ctx context.Context, tagIDs []int64) ([]string, error) {
+func (r *NovelTagRepository) QueryNovelIDsWithTags(ctx context.Context, tagIDs []int64) ([]string, error) {
 	if len(tagIDs) == 0 {
 		return nil, errors.New("no tags to filter by")
 	}
@@ -150,9 +155,7 @@ func QueryNovelIDsWithTags(ctx context.Context, tagIDs []int64) ([]string, error
 	}
 	placeholders := strings.Repeat("?, ", len(args)-1) + "?"
 	args = append(args, len(args))
-
-	db := GetDbInstance()
-	rows, err := db.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT novel
 		FROM novel_tag
 		WHERE tag IN (`+placeholders+`)

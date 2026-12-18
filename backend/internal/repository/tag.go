@@ -10,11 +10,20 @@ import (
 	"strings"
 )
 
-// CreateTagTable creates the tag table if it does not exist yet.
+// TagRepository reads and writes the tag table.
+type TagRepository struct {
+	db *sql.DB
+}
+
+// NewTagRepository returns a TagRepository that uses db.
+func NewTagRepository(db *sql.DB) *TagRepository {
+	return &TagRepository{db: db}
+}
+
+// CreateTable creates the tag table if it does not exist yet.
 // It is safe to call on every startup.
-func CreateTagTable(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *TagRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -34,13 +43,12 @@ func CreateTagTable(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// InsertTag creates a new tag and returns the ID the database gave it.
+// Insert creates a new tag and returns the ID the database gave it.
 // nsfw marks the tag as not safe for work. It fails if the title is already taken.
-func InsertTag(ctx context.Context, title string, nsfw bool) (*int64, error) {
-	db := GetDbInstance()
+func (r *TagRepository) Insert(ctx context.Context, title string, nsfw bool) (*int64, error) {
 	t := model.NewTag(title, nsfw)
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -67,13 +75,11 @@ func InsertTag(ctx context.Context, title string, nsfw bool) (*int64, error) {
 	return &id, err
 }
 
-// QueryTags lists every tag, sorted by ID. It returns an empty slice if there
+// QueryAll lists every tag, sorted by ID. It returns an empty slice if there
 // are no tags.
-func QueryTags(ctx context.Context) ([]model.Tag, error) {
-	db := GetDbInstance()
-
+func (r *TagRepository) QueryAll(ctx context.Context) ([]model.Tag, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	rows, err := db.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, title, nsfw
 		FROM tag
 		ORDER BY id;
@@ -108,21 +114,21 @@ func QueryTags(ctx context.Context) ([]model.Tag, error) {
 	return t, nil
 }
 
-// tagColumns maps the Tag fields that UpdateTag may change to their column
+// tagColumns maps the Tag fields that Update may change to their column
 // names in the tag table. ID is left out on purpose.
 var tagColumns = map[string]string{
 	"Title": "title",
 	"NSFW":  "nsfw",
 }
 
-// UpdateTag changes the given fields of the tag with ID id. changes maps a Tag
+// Update changes the given fields of the tag with ID id. changes maps a Tag
 // field name to its new value, e.g.
 //
-//	UpdateTag(ctx, id, map[string]any{"Title": "Fantasy", "NSFW": false})
+//	r.Update(ctx, id, map[string]any{"Title": "Fantasy", "NSFW": false})
 //
 // It returns sql.ErrNoRows if there is no tag with that ID, and fails if the
 // new title is already taken.
-func UpdateTag(ctx context.Context, id int64, changes map[string]any) error {
+func (r *TagRepository) Update(ctx context.Context, id int64, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}
@@ -145,9 +151,7 @@ func UpdateTag(ctx context.Context, id int64, changes map[string]any) error {
 	}
 
 	args = append(args, id)
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -172,12 +176,11 @@ func UpdateTag(ctx context.Context, id int64, changes map[string]any) error {
 	return tx.Commit()
 }
 
-// DeleteTag deletes the tag with ID id. Novels that had the tag lose it too,
+// Delete deletes the tag with ID id. Novels that had the tag lose it too,
 // because novel_tag rows are deleted with it.
 // It returns sql.ErrNoRows if there is no tag with that ID.
-func DeleteTag(ctx context.Context, id int64) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *TagRepository) Delete(ctx context.Context, id int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

@@ -11,12 +11,21 @@ import (
 	"time"
 )
 
-// CreateTableChapter creates the chapter table if it does not exist yet, with a
+// ChapterRepository reads and writes the chapter table.
+type ChapterRepository struct {
+	db *sql.DB
+}
+
+// NewChapterRepository returns a ChapterRepository that uses db.
+func NewChapterRepository(db *sql.DB) *ChapterRepository {
+	return &ChapterRepository{db: db}
+}
+
+// CreateTable creates the chapter table if it does not exist yet, with a
 // unique index so a novel cannot have two chapters with the same episode.
 // Deleting a novel also deletes its chapters. It is safe to call on every startup.
-func CreateTableChapter(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ChapterRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -44,16 +53,15 @@ func CreateTableChapter(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// InsertChapter creates a new draft chapter in the novel with ID novelID and
+// Insert creates a new draft chapter in the novel with ID novelID and
 // returns the new chapter's ID.
 // episode is set by the caller rather than counted up automatically, so an
 // author can create e.g. episode 999 even if the novel has fewer chapters.
 // It fails if the novel does not exist or already has a chapter with that episode.
-func InsertChapter(ctx context.Context, novelID string, episode int, title string, contents string) (*string, error) {
-	db := GetDbInstance()
+func (r *ChapterRepository) Insert(ctx context.Context, novelID string, episode int, title string, contents string) (*string, error) {
 	c := model.NewChapter(novelID, episode, title, contents)
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -83,14 +91,12 @@ func InsertChapter(ctx context.Context, novelID string, episode int, title strin
 	return &c.ID, err
 }
 
-// QueryChapter looks up the chapter with the given episode in the novel with ID
+// Query looks up the chapter with the given episode in the novel with ID
 // novelId and returns it, contents included.
 // It returns sql.ErrNoRows if there is no such chapter.
-func QueryChapter(ctx context.Context, novelId string, episode int) (*model.Chapter, error) {
-	db := GetDbInstance()
-
+func (r *ChapterRepository) Query(ctx context.Context, novelId string, episode int) (*model.Chapter, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	row := db.QueryRowContext(ctx, `
+	row := r.db.QueryRowContext(ctx, `
 		SELECT id, novel, episode, title, contents, state, publish_at, created_at, updated_at
 		FROM chapter
 		WHERE novel = ? and episode = ?
@@ -115,14 +121,12 @@ func QueryChapter(ctx context.Context, novelId string, episode int) (*model.Chap
 	return &c, nil
 }
 
-// QueryChapters lists the chapters of the novel with ID novelId, sorted by
+// QueryByNovel lists the chapters of the novel with ID novelId, sorted by
 // episode, without their contents. It returns an empty slice if the novel has
 // no chapters.
-func QueryChapters(ctx context.Context, novelId string) ([]model.ChapterSimplify, error) {
-	db := GetDbInstance()
-
+func (r *ChapterRepository) QueryByNovel(ctx context.Context, novelId string) ([]model.ChapterSimplify, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	rows, err := db.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT novel, episode, title, state, publish_at
 		FROM chapter
 		WHERE novel = ?
@@ -160,7 +164,7 @@ func QueryChapters(ctx context.Context, novelId string) ([]model.ChapterSimplify
 	return c, nil
 }
 
-// chapterColumns maps the Chapter fields that UpdateChapter may change to their
+// chapterColumns maps the Chapter fields that Update may change to their
 // column names in the chapter table. ID, NovelID and CreatedAt are left out on
 // purpose, and updated_at is set automatically.
 var chapterColumns = map[string]string{
@@ -171,15 +175,15 @@ var chapterColumns = map[string]string{
 	"PublishAt": "publish_at",
 }
 
-// UpdateChapter changes the given fields of the chapter with the given episode
+// Update changes the given fields of the chapter with the given episode
 // in the novel with ID novelID. changes maps a Chapter field name to its new
 // value, e.g.
 //
-//	UpdateChapter(ctx, novelID, 3, map[string]any{"Title": "New title", "Episode": 4})
+//	r.Update(ctx, novelID, 3, map[string]any{"Title": "New title", "Episode": 4})
 //
 // updated_at is set to now. It returns sql.ErrNoRows if there is no such
 // chapter. Changing Episode fails if the novel already has that episode.
-func UpdateChapter(ctx context.Context, novelID string, episode int, changes map[string]any) error {
+func (r *ChapterRepository) Update(ctx context.Context, novelID string, episode int, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}
@@ -205,9 +209,7 @@ func UpdateChapter(ctx context.Context, novelID string, episode int, changes map
 	args = append(args, time.Now().UTC())
 	args = append(args, novelID)
 	args = append(args, episode)
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -232,13 +234,12 @@ func UpdateChapter(ctx context.Context, novelID string, episode int, changes map
 	return tx.Commit()
 }
 
-// DeleteChapter deletes the chapter with the given episode in the novel with
+// Delete deletes the chapter with the given episode in the novel with
 // ID novelID. Its chapter_review rows and any reading_progress rows pointing
 // to it are deleted with it by ON DELETE CASCADE.
 // It returns sql.ErrNoRows if there is no such chapter.
-func DeleteChapter(ctx context.Context, novelID string, episode int) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ChapterRepository) Delete(ctx context.Context, novelID string, episode int) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

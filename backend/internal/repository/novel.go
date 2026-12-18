@@ -11,12 +11,21 @@ import (
 	"time"
 )
 
-// CreateTableNovel creates the novel table if it does not exist yet.
+// NovelRepository reads and writes the novel table.
+type NovelRepository struct {
+	db *sql.DB
+}
+
+// NewNovelRepository returns a NovelRepository that uses db.
+func NewNovelRepository(db *sql.DB) *NovelRepository {
+	return &NovelRepository{db: db}
+}
+
+// CreateTable creates the novel table if it does not exist yet.
 // Deleting a user also deletes the novels they wrote. It is safe to call on
 // every startup.
-func CreateTableNovel(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *NovelRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -44,15 +53,14 @@ func CreateTableNovel(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// InsertNovel creates a new novel by the user with ID authorID.
+// Insert creates a new novel by the user with ID authorID.
 // description and coverURL may be empty strings.
 // It assumes the caller has checked that authorID and title are not empty.
 // It fails if the title is already taken.
-func InsertNovel(ctx context.Context, authorID string, title string, description string, coverURL string) error {
-	db := GetDbInstance()
+func (r *NovelRepository) Insert(ctx context.Context, authorID string, title string, description string, coverURL string) error {
 	m := model.NewNovel(authorID, title, description, coverURL)
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -77,15 +85,13 @@ func InsertNovel(ctx context.Context, authorID string, title string, description
 	return tx.Commit()
 }
 
-// QueryNovel looks up the novel with the given ID and returns it.
+// Query looks up the novel with the given ID and returns it.
 // A novel waiting to be deleted is still returned, with DeletedAt set; hiding
 // it is up to the caller.
 // It returns sql.ErrNoRows if there is no novel with that ID.
-func QueryNovel(ctx context.Context, novelID string) (*model.Novel, error) {
-	db := GetDbInstance()
-
+func (r *NovelRepository) Query(ctx context.Context, novelID string) (*model.Novel, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	row := db.QueryRowContext(ctx, `
+	row := r.db.QueryRowContext(ctx, `
 		SELECT id, author, title, description, cover_url, review_status,
 		       hidden, publish_at, created_at, updated_at, deleted_at
 		FROM novel
@@ -113,7 +119,7 @@ func QueryNovel(ctx context.Context, novelID string) (*model.Novel, error) {
 	return &n, nil
 }
 
-// novelColumns maps the Novel fields that UpdateNovel may change to their
+// novelColumns maps the Novel fields that Update may change to their
 // column names in the novel table. ID, AuthorID and CreatedAt are left out on
 // purpose, and updated_at is set automatically.
 var novelColumns = map[string]string{
@@ -126,14 +132,14 @@ var novelColumns = map[string]string{
 	"DeletedAt":    "deleted_at",
 }
 
-// UpdateNovel changes the given fields of the novel with ID novelID.
+// Update changes the given fields of the novel with ID novelID.
 // changes maps a Novel field name to its new value, e.g.
 //
-//	UpdateNovel(ctx, id, map[string]any{"Title": "New title", "Hidden": true})
+//	r.Update(ctx, id, map[string]any{"Title": "New title", "Hidden": true})
 //
 // updated_at is set to now. It returns sql.ErrNoRows if there is no novel
 // with that ID.
-func UpdateNovel(ctx context.Context, novelID string, changes map[string]any) error {
+func (r *NovelRepository) Update(ctx context.Context, novelID string, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}
@@ -159,8 +165,7 @@ func UpdateNovel(ctx context.Context, novelID string, changes map[string]any) er
 	args = append(args, time.Now().UTC())
 	args = append(args, novelID)
 
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -185,14 +190,13 @@ func UpdateNovel(ctx context.Context, novelID string, changes map[string]any) er
 	return tx.Commit()
 }
 
-// DeleteNovels permanently deletes every novel whose deletion deadline
-// (deleted_at, set by ScheduleNovelDeletion) is before today, comparing dates
+// DeleteExpired permanently deletes every novel whose deletion deadline
+// (deleted_at, set by ScheduleDeletion) is before today, comparing dates
 // only (UTC). Their chapters, chapter reviews, tags and reading progress are
 // deleted with them by ON DELETE CASCADE. Meant to run as a periodic cleanup
 // job; finding nothing to delete is not an error.
-func DeleteNovels(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *NovelRepository) DeleteExpired(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -210,13 +214,12 @@ func DeleteNovels(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// ScheduleNovelDeletion marks the novel with ID novelID for deletion by
-// setting deleted_at to 90 days from now (UTC). DeleteNovels deletes it once
-// that date has passed. To cancel, set DeletedAt to nil with UpdateNovel.
+// ScheduleDeletion marks the novel with ID novelID for deletion by
+// setting deleted_at to 90 days from now (UTC). DeleteExpired deletes it once
+// that date has passed. To cancel, set DeletedAt to nil with Update.
 // It returns sql.ErrNoRows if there is no novel with that ID.
-func ScheduleNovelDeletion(ctx context.Context, novelID string) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *NovelRepository) ScheduleDeletion(ctx context.Context, novelID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

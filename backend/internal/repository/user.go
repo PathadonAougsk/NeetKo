@@ -11,11 +11,20 @@ import (
 	"time"
 )
 
-// CreateTableUser creates the user table if it does not exist yet.
+// UserRepository reads and writes the user table.
+type UserRepository struct {
+	db *sql.DB
+}
+
+// NewUserRepository returns a UserRepository that uses db.
+func NewUserRepository(db *sql.DB) *UserRepository {
+	return &UserRepository{db: db}
+}
+
+// CreateTable creates the user table if it does not exist yet.
 // It is safe to call on every startup.
-func CreateTableUser(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *UserRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -45,15 +54,13 @@ func CreateTableUser(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// QueryUser looks up the user with the given username and returns it.
+// Query looks up the user with the given username and returns it.
 // A user waiting to be deleted is still returned, with DeletedAt set; hiding
 // them is up to the caller.
 // It returns sql.ErrNoRows if there is no user with that username.
-func QueryUser(ctx context.Context, username string) (*model.User, error) {
-	db := GetDbInstance()
-
+func (r *UserRepository) Query(ctx context.Context, username string) (*model.User, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	row := db.QueryRowContext(ctx, `
+	row := r.db.QueryRowContext(ctx, `
 		SELECT id, email, password, username, avatar_url, bio, role,
 		       trusted_at, trust_lost_at, banned_until,
 		       created_at, updated_at, deleted_at
@@ -99,15 +106,15 @@ var userColumns = map[string]string{
 	"DeletedAt":   "deleted_at",
 }
 
-// UpdateUser changes the given fields of the user with this username.
+// Update changes the given fields of the user with this username.
 // changes maps a User field name to its new value, e.g.
 //
-//	UpdateUser(ctx, "neko", map[string]any{"Bio": "hi", "AvatarURL": "https://..."})
+//	r.Update(ctx, "neko", map[string]any{"Bio": "hi", "AvatarURL": "https://..."})
 //
 // A "Password" value is the raw password (a string); it is hashed here, like
-// in InsertUser. updated_at is set to now. It returns sql.ErrNoRows if there is
+// in Insert. updated_at is set to now. It returns sql.ErrNoRows if there is
 // no user with that username.
-func UpdateUser(ctx context.Context, username string, changes map[string]any) error {
+func (r *UserRepository) Update(ctx context.Context, username string, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}
@@ -145,9 +152,7 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 	sets = append(sets, "updated_at = ?")
 	args = append(args, time.Now().UTC())
 	args = append(args, username)
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -172,20 +177,18 @@ func UpdateUser(ctx context.Context, username string, changes map[string]any) er
 	return tx.Commit()
 }
 
-// InsertUser creates a new user from a username, a raw password and an email.
+// Insert creates a new user from a username, a raw password and an email.
 // The password is hashed before it is stored, and the new user gets a random
 // ID, the default role "user", and CreatedAt/UpdatedAt set to now.
 // It fails if the username or email is already taken.
-func InsertUser(ctx context.Context, username string, password string, email string) error {
+func (r *UserRepository) Insert(ctx context.Context, username string, password string, email string) error {
 	hashPassword, err := model.HashPassword(password)
 	if err != nil {
 		return err
 	}
 
 	u := model.NewUser(username, hashPassword, email)
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -210,15 +213,14 @@ func InsertUser(ctx context.Context, username string, password string, email str
 	return tx.Commit()
 }
 
-// DeleteUsers permanently deletes every user whose deletion deadline
-// (deleted_at, set by ScheduleUserDeletion) is before today, comparing dates
+// DeleteExpired permanently deletes every user whose deletion deadline
+// (deleted_at, set by ScheduleDeletion) is before today, comparing dates
 // only (UTC). Their novels (with everything under them) and reading progress
 // are deleted with them by ON DELETE CASCADE, and chapter reviews they decided
 // keep the review but lose the reviewer. Meant to run as a periodic cleanup job; finding nothing to delete
 // is not an error.
-func DeleteUsers(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *UserRepository) DeleteExpired(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -236,14 +238,13 @@ func DeleteUsers(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// ScheduleUserDeletion marks the account of the user with ID userID for
+// ScheduleDeletion marks the account of the user with ID userID for
 // deletion (AT-DELETE-01) by setting deleted_at to 90 days from now (UTC).
-// DeleteUsers deletes it once that date has passed. To cancel, set DeletedAt
-// to nil with UpdateUser. It returns sql.ErrNoRows if there is no user with
+// DeleteExpired deletes it once that date has passed. To cancel, set DeletedAt
+// to nil with Update. It returns sql.ErrNoRows if there is no user with
 // that ID.
-func ScheduleUserDeletion(ctx context.Context, userID string) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *UserRepository) ScheduleDeletion(ctx context.Context, userID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

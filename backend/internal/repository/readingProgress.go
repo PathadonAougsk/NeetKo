@@ -11,14 +11,22 @@ import (
 	"time"
 )
 
-// CreateReadingProgressTable creates the reading_progress table if it does not
+// ReadingProgressRepository reads and writes the reading_progress table.
+type ReadingProgressRepository struct {
+	db *sql.DB
+}
+
+// NewReadingProgressRepository returns a ReadingProgressRepository that uses db.
+func NewReadingProgressRepository(db *sql.DB) *ReadingProgressRepository {
+	return &ReadingProgressRepository{db: db}
+}
+
+// CreateTable creates the reading_progress table if it does not
 // exist yet. It holds one row per user per novel: the last chapter the user
 // read in that novel. Deleting the user, the novel or the chapter also deletes
 // the rows that point to it. It is safe to call on every startup.
-func CreateReadingProgressTable(ctx context.Context) error {
-	db := GetDbInstance()
-
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ReadingProgressRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -40,15 +48,14 @@ func CreateReadingProgressTable(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// InsertReadingProgress records that the user with ID userID has read up to
+// Insert records that the user with ID userID has read up to
 // the chapter with ID chapterID in the novel with ID novelID.
 // It fails if the user already has progress in that novel (use
-// UpdateReadingProgress instead), or if the user, novel or chapter does not
+// Update instead), or if the user, novel or chapter does not
 // exist.
-func InsertReadingProgress(ctx context.Context, userID string, novelID string, chapterID string) error {
-	db := GetDbInstance()
+func (r *ReadingProgressRepository) Insert(ctx context.Context, userID string, novelID string, chapterID string) error {
 	rp := model.NewReadingProgress(userID, novelID, chapterID)
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -75,14 +82,12 @@ func InsertReadingProgress(ctx context.Context, userID string, novelID string, c
 	return err
 }
 
-// QueryReadingProgresses lists the reading progress of the user with ID
+// QueryByUser lists the reading progress of the user with ID
 // userID in every novel they have started, least recently updated first.
 // It returns an empty slice if the user has no progress.
-func QueryReadingProgresses(ctx context.Context, userID string) ([]model.ReadingProgress, error) {
-	db := GetDbInstance()
-
+func (r *ReadingProgressRepository) QueryByUser(ctx context.Context, userID string) ([]model.ReadingProgress, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	rows, err := db.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT user, novel, chapter, updated_at
 		FROM reading_progress
 		WHERE user = ?
@@ -120,18 +125,18 @@ func QueryReadingProgresses(ctx context.Context, userID string) ([]model.Reading
 }
 
 // readingProgressColumns maps the ReadingProgress field names that
-// UpdateReadingProgress accepts to their column names in the reading_progress
+// Update accepts to their column names in the reading_progress
 // table.
 var readingProgressColumns = map[string]string{
 	"ChapterID": "chapter",
 }
 
-// UpdateReadingProgress changes the reading progress of the user with ID
+// Update changes the reading progress of the user with ID
 // userID in the novel with ID novelID. changes maps ReadingProgress field
 // names to new values; only ChapterID can be changed. updated_at is set to now.
 // It returns an error if changes is empty or names a field that cannot be
 // changed, and sql.ErrNoRows if the user has no progress in that novel.
-func UpdateReadingProgress(ctx context.Context, userID string, novelID string, changes map[string]any) error {
+func (r *ReadingProgressRepository) Update(ctx context.Context, userID string, novelID string, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}
@@ -158,9 +163,7 @@ func UpdateReadingProgress(ctx context.Context, userID string, novelID string, c
 
 	args = append(args, userID)
 	args = append(args, novelID)
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -185,12 +188,11 @@ func UpdateReadingProgress(ctx context.Context, userID string, novelID string, c
 	return tx.Commit()
 }
 
-// DeleteReadingProgress removes the reading progress of the user with ID
+// Delete removes the reading progress of the user with ID
 // userID in the novel with ID novelID.
 // It returns sql.ErrNoRows if the user had no progress in that novel.
-func DeleteReadingProgress(ctx context.Context, userID string, novelID string) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ReadingProgressRepository) Delete(ctx context.Context, userID string, novelID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

@@ -8,22 +8,31 @@ import (
 	"time"
 )
 
-// ErrChapterNotDraft is returned by InsertChapterReview when the chapter is
+// ChapterReviewRepository reads and writes the chapter_review table.
+type ChapterReviewRepository struct {
+	db *sql.DB
+}
+
+// NewChapterReviewRepository returns a ChapterReviewRepository that uses db.
+func NewChapterReviewRepository(db *sql.DB) *ChapterReviewRepository {
+	return &ChapterReviewRepository{db: db}
+}
+
+// ErrChapterNotDraft is returned by Insert when the chapter is
 // not a draft, e.g. it is already submitted or published.
 var ErrChapterNotDraft = errors.New("chapter is not a draft")
 
-// ErrBadReviewStatus is returned by UpdateChapterReview when the new status is
+// ErrBadReviewStatus is returned by Update when the new status is
 // not approved or rejected.
 var ErrBadReviewStatus = errors.New("review status must be approved or rejected")
 
-// CreateTableChapterReview creates the chapter_review table if it does not
+// CreateTable creates the chapter_review table if it does not
 // exist yet. A chapter can have many reviews (one per submission), but at most
 // one pending at a time. Deleting a chapter also deletes its reviews; deleting
 // the reviewer keeps the review and empties its reviewer.
 // It is safe to call on every startup.
-func CreateTableChapterReview(ctx context.Context) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ChapterReviewRepository) CreateTable(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -49,14 +58,12 @@ func CreateTableChapterReview(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// QueryStatusChapterReviews lists the chapter reviews with the given status
+// QueryByStatus lists the chapter reviews with the given status
 // ("pending", "approved" or "rejected"), oldest first. Use "pending" for the
 // moderators' queue. It returns an empty slice if none match.
-func QueryStatusChapterReviews(ctx context.Context, status string) ([]model.ChapterReview, error) {
-	db := GetDbInstance()
-
+func (r *ChapterReviewRepository) QueryByStatus(ctx context.Context, status string) ([]model.ChapterReview, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
-	rows, err := db.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, chapter, status, contents, comment, reviewer, created_at
 		FROM chapter_review
 		WHERE status = ?
@@ -67,7 +74,7 @@ func QueryStatusChapterReviews(ctx context.Context, status string) ([]model.Chap
 	}
 	defer rows.Close()
 
-	r := make([]model.ChapterReview, 0)
+	reviews := make([]model.ChapterReview, 0)
 
 	for rows.Next() {
 		var tmp model.ChapterReview
@@ -84,17 +91,17 @@ func QueryStatusChapterReviews(ctx context.Context, status string) ([]model.Chap
 			return nil, err
 		}
 
-		r = append(r, tmp)
+		reviews = append(reviews, tmp)
 	}
 
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 
-	return r, nil
+	return reviews, nil
 }
 
-// InsertChapterReview submits the chapter with ID chapterID for review: the
+// Insert submits the chapter with ID chapterID for review: the
 // chapter's state becomes submitted, and a pending review is added holding a
 // copy of the chapter's current contents. Both happen together or not at all.
 // It returns the new review's ID.
@@ -102,11 +109,9 @@ func QueryStatusChapterReviews(ctx context.Context, status string) ([]model.Chap
 // It returns sql.ErrNoRows if there is no such chapter, and ErrChapterNotDraft
 // if the chapter is not a draft. Deciding whether the author is trusted (and so
 // skips review) is up to the caller.
-func InsertChapterReview(ctx context.Context, chapterID string) (int64, error) {
-	r := model.NewChapterReview(chapterID, "") // contents are copied in SQL below
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ChapterReviewRepository) Insert(ctx context.Context, chapterID string) (int64, error) {
+	review := model.NewChapterReview(chapterID, "") // contents are copied in SQL below
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -115,7 +120,7 @@ func InsertChapterReview(ctx context.Context, chapterID string) (int64, error) {
 	result, err := tx.ExecContext(ctx, `
 		UPDATE chapter SET state = 'submitted', updated_at = ?
 		WHERE id = ? AND state = 'draft';`,
-		r.CreatedAt,
+		review.CreatedAt,
 		chapterID,
 	)
 	if err != nil {
@@ -140,8 +145,8 @@ func InsertChapterReview(ctx context.Context, chapterID string) (int64, error) {
 		SELECT id, ?, contents, ?
 		FROM chapter
 		WHERE id = ?;`,
-		r.Status,
-		r.CreatedAt,
+		review.Status,
+		review.CreatedAt,
 		chapterID,
 	)
 	if err != nil {
@@ -159,7 +164,7 @@ func InsertChapterReview(ctx context.Context, chapterID string) (int64, error) {
 	return id, nil
 }
 
-// UpdateChapterReview records a moderator's decision on the pending review
+// Update records a moderator's decision on the pending review
 // with ID reviewID. status must be model.ReviewApproved or
 // model.ReviewRejected; comment may be empty. The chapter moves on with it,
 // in the same transaction:
@@ -169,13 +174,11 @@ func InsertChapterReview(ctx context.Context, chapterID string) (int64, error) {
 //
 // It returns ErrBadReviewStatus for any other status, and sql.ErrNoRows if
 // there is no pending review with that ID (it may already be decided).
-func UpdateChapterReview(ctx context.Context, reviewID int64, status model.ReviewStatus, reviewerID string, comment string) error {
+func (r *ChapterReviewRepository) Update(ctx context.Context, reviewID int64, status model.ReviewStatus, reviewerID string, comment string) error {
 	if status != model.ReviewApproved && status != model.ReviewRejected {
 		return ErrBadReviewStatus
 	}
-
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -219,13 +222,12 @@ func UpdateChapterReview(ctx context.Context, reviewID int64, status model.Revie
 	return tx.Commit()
 }
 
-// DeleteChapterReview deletes the chapter review with ID reviewID. The
+// Delete deletes the chapter review with ID reviewID. The
 // chapter's state is left as it is, so deleting a pending review does not
 // move a submitted chapter back to draft; that is up to the caller.
 // It returns sql.ErrNoRows if there is no review with that ID.
-func DeleteChapterReview(ctx context.Context, reviewID int64) error {
-	db := GetDbInstance()
-	tx, err := db.BeginTx(ctx, nil)
+func (r *ChapterReviewRepository) Delete(ctx context.Context, reviewID int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
