@@ -3,4 +3,7 @@
 *.log
 
 # SQLite database (WAL mode also creates -wal and -shm files)
-Neetko.db*
+*.db*
+
+# Secrets
+.env

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // UserRepository reads and writes the user table.
@@ -54,14 +56,15 @@ func (r *UserRepository) CreateTable(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// Query looks up the user with the given username and returns it.
+// GetByUsername looks up the user with the given username and returns it.
+// The password hash is not loaded, so Password is empty.
 // A user waiting to be deleted is still returned, with DeletedAt set; hiding
 // them is up to the caller.
 // It returns sql.ErrNoRows if there is no user with that username.
-func (r *UserRepository) Query(ctx context.Context, username string) (*model.User, error) {
+func (r *UserRepository) GetByUsername(ctx context.Context, username string) (*model.User, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, email, password, username, avatar_url, bio, role,
+		SELECT id, email, username, avatar_url, bio, role,
 		       trusted_at, trust_lost_at, banned_until,
 		       created_at, updated_at, deleted_at
 		FROM user
@@ -72,7 +75,6 @@ func (r *UserRepository) Query(ctx context.Context, username string) (*model.Use
 	err := row.Scan(
 		&u.ID,
 		&u.Email,
-		&u.Password,
 		&u.Username,
 		&u.AvatarURL,
 		&u.Bio,
@@ -84,6 +86,7 @@ func (r *UserRepository) Query(ctx context.Context, username string) (*model.Use
 		&u.UpdatedAt,
 		&u.DeletedAt,
 	)
+
 	if err != nil {
 		return nil, err // sql.ErrNoRows when the user does not exist
 	}
@@ -91,8 +94,85 @@ func (r *UserRepository) Query(ctx context.Context, username string) (*model.Use
 	return &u, nil
 }
 
-// userColumns maps User field names (the keys of model.UserAcceptableEdit) to
-// their column names in the user table.
+// GetByEmail looks up the user with the given email and returns it.
+// The password hash is not loaded, so Password is empty.
+// A user waiting to be deleted is still returned, with DeletedAt set; hiding
+// them is up to the caller.
+// It returns sql.ErrNoRows if there is no user with that email.
+func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
+	// List the columns instead of SELECT *, so the order always matches Scan.
+	row := r.db.QueryRowContext(ctx, `
+		SELECT id, email, username, avatar_url, bio, role,
+		       trusted_at, trust_lost_at, banned_until,
+		       created_at, updated_at, deleted_at
+		FROM user
+		WHERE email = ?;
+	`, email)
+
+	var u model.User
+	err := row.Scan(
+		&u.ID,
+		&u.Email,
+		&u.Username,
+		&u.AvatarURL,
+		&u.Bio,
+		&u.Role,
+		&u.TrustedAt,
+		&u.TrustLostAt,
+		&u.BannedUntil,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.DeletedAt,
+	)
+
+	if err != nil {
+		return nil, err // sql.ErrNoRows when the user does not exist
+	}
+
+	return &u, nil
+}
+
+// GetByUUID looks up the user with the given ID (a UUID) and returns it.
+// The password hash is not loaded, so Password is empty.
+// A user waiting to be deleted is still returned, with DeletedAt set; hiding
+// them is up to the caller.
+// It returns sql.ErrNoRows if there is no user with that ID.
+func (r *UserRepository) GetByUUID(ctx context.Context, id string) (*model.User, error) {
+	// List the columns instead of SELECT *, so the order always matches Scan.
+	row := r.db.QueryRowContext(ctx, `
+		SELECT id, email, username, avatar_url, bio, role,
+		       trusted_at, trust_lost_at, banned_until,
+		       created_at, updated_at, deleted_at
+		FROM user
+		WHERE id = ?;
+	`, id)
+
+	var u model.User
+	err := row.Scan(
+		&u.ID,
+		&u.Email,
+		&u.Username,
+		&u.AvatarURL,
+		&u.Bio,
+		&u.Role,
+		&u.TrustedAt,
+		&u.TrustLostAt,
+		&u.BannedUntil,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.DeletedAt,
+	)
+
+	if err != nil {
+		return nil, err // sql.ErrNoRows when the user does not exist
+	}
+
+	return &u, nil
+}
+
+// userColumns maps the User field names that Update may change to their
+// column names in the user table. A field missing here (like ID or
+// CreatedAt) can never be changed.
 var userColumns = map[string]string{
 	"Email":       "email",
 	"Username":    "username",
@@ -180,17 +260,18 @@ func (r *UserRepository) Update(ctx context.Context, username string, changes ma
 // Insert creates a new user from a username, a raw password and an email.
 // The password is hashed before it is stored, and the new user gets a random
 // ID, the default role "user", and CreatedAt/UpdatedAt set to now.
-// It fails if the username or email is already taken.
-func (r *UserRepository) Insert(ctx context.Context, username string, password string, email string) error {
+// It returns the new user's ID. If the username or email is already taken,
+// it fails with an error matching sqlite3.ErrConstraintUnique.
+func (r *UserRepository) Insert(ctx context.Context, username string, password string, email string) (string, error) {
 	hashPassword, err := model.HashPassword(password)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	u := model.NewUser(username, hashPassword, email)
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
 
@@ -207,18 +288,23 @@ func (r *UserRepository) Insert(ctx context.Context, username string, password s
 		u.UpdatedAt,
 	)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return tx.Commit()
+	err = tx.Commit()
+	if err != nil {
+		return "", err
+	}
+
+	return u.ID, nil
 }
 
 // DeleteExpired permanently deletes every user whose deletion deadline
 // (deleted_at, set by ScheduleDeletion) is before today, comparing dates
 // only (UTC). Their novels (with everything under them) and reading progress
-// are deleted with them by ON DELETE CASCADE, and chapter reviews they decided
-// keep the review but lose the reviewer. Meant to run as a periodic cleanup job; finding nothing to delete
-// is not an error.
+// are deleted with them by ON DELETE CASCADE, and chapter reviews they
+// decided keep the review but lose the reviewer. Meant to run as a periodic
+// cleanup job; finding nothing to delete is not an error.
 func (r *UserRepository) DeleteExpired(ctx context.Context) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -226,7 +312,9 @@ func (r *UserRepository) DeleteExpired(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 
-	// Only delete based on date not time.
+	// deleted_at is stored as text like "2026-12-18 08:00:00+00:00", which
+	// sorts after "2026-12-18", so a user whose deadline is today is only
+	// deleted from tomorrow on.
 	_, err = tx.ExecContext(ctx,
 		"DELETE FROM user WHERE deleted_at < date('now');",
 	)
@@ -269,4 +357,27 @@ func (r *UserRepository) ScheduleDeletion(ctx context.Context, userID string) er
 	}
 
 	return tx.Commit()
+}
+
+// ComparePassword checks password against the stored hash of the user with
+// this email. It returns nil if they match, bcrypt.ErrMismatchedHashAndPassword
+// if they do not, and sql.ErrNoRows if there is no user with that email.
+func (r *UserRepository) ComparePassword(ctx context.Context, email string, password string) error {
+	row := r.db.QueryRowContext(ctx, `
+		SELECT password
+		FROM user
+		WHERE email = ?;
+	`, email)
+
+	var hash string
+	err := row.Scan(&hash)
+	if err != nil {
+		return err
+	}
+
+	err = bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	if err != nil {
+		return err
+	}
+	return nil
 }

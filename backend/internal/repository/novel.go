@@ -53,16 +53,16 @@ func (r *NovelRepository) CreateTable(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// Insert creates a new novel by the user with ID authorID.
-// description and coverURL may be empty strings.
+// Insert creates a new novel by the user with ID authorID and returns the
+// new novel's ID. description and coverURL may be empty strings.
 // It assumes the caller has checked that authorID and title are not empty.
-// It fails if the title is already taken.
-func (r *NovelRepository) Insert(ctx context.Context, authorID string, title string, description string, coverURL string) error {
+// It fails if the title is already taken or the author does not exist.
+func (r *NovelRepository) Insert(ctx context.Context, authorID string, title string, description string, coverURL string) (string, error) {
 	m := model.NewNovel(authorID, title, description, coverURL)
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
 
@@ -77,12 +77,14 @@ func (r *NovelRepository) Insert(ctx context.Context, authorID string, title str
 		m.CreatedAt,
 		m.UpdatedAt,
 	)
-
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return m.ID, nil
 }
 
 // Query looks up the novel with the given ID and returns it.

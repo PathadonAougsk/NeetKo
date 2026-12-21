@@ -2,14 +2,28 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log"
+	"neetneko/backend/internal/auth"
+	"neetneko/backend/internal/handler"
 	"neetneko/backend/internal/repository"
+	"neetneko/backend/internal/service"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Fatalf("load .env: %v", err)
+	}
+
 	ctx := context.Background()
 
-	db, err := repository.Open("./NeetNeko")
+	db, err := repository.Open("./Neetko.db")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -48,4 +62,21 @@ func main() {
 			log.Fatalf("create table %s: %v", v.name, err)
 		}
 	}
+
+	secret := os.Getenv("JWT_SECRET")
+	if len(secret) < 32 {
+		log.Fatal("JWT_SECRET is missing or too short")
+	}
+
+	userService := service.NewUserService(users)
+	tokens := auth.NewTokenManager(secret, 10*time.Minute)
+	userHandler := handler.NewUserHandler(userService, tokens)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /register", userHandler.Register)
+	mux.HandleFunc("POST /login", userHandler.Login)
+	mux.Handle("POST /logout", tokens.Middleware(http.HandlerFunc(userHandler.Logout)))
+	mux.Handle("GET /me", tokens.Middleware(http.HandlerFunc(userHandler.Me)))
+
+	log.Fatal(http.ListenAndServe(":8080", mux))
 }

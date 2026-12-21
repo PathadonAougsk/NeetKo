@@ -15,6 +15,7 @@ func NewTag(title string, nsfw bool) Tag {
 	}
 }
 
+// ConvertNSFWToInt returns NSFW as 1 or 0, the way the tag table stores it.
 func (t Tag) ConvertNSFWToInt() int {
 	if t.NSFW {
 		return 1

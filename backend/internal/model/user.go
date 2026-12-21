@@ -26,23 +26,6 @@ type User struct {
 	DeletedAt   *time.Time
 }
 
-// UserAcceptableEdit lists the User fields that UserRepository.Update is allowed to change.
-// A field that is missing here (like ID) can never be changed.
-var UserAcceptableEdit = map[string]bool{
-	"Email":       true,
-	"Username":    true,
-	"Password":    true,
-	"AvatarURL":   true,
-	"Bio":         true,
-	"Role":        true,
-	"TrustedAt":   true,
-	"TrustLostAt": true,
-	"BannedUntil": true,
-	"CreatedAt":   true,
-	"UpdatedAt":   true,
-	"DeletedAt":   true,
-}
-
 // NewUser builds a new User. passwordHash must already be hashed (see HashPassword).
 // ID is a random UUID v4, Role is RoleUser, and CreatedAt and UpdatedAt are
 // set to now (UTC).
