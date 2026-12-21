@@ -45,6 +45,19 @@ func (tm *TokenManager) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+// TODO: add RequireRole(lookup, minRole) for routes that need a minimum role
+// (e.g. creating, editing and deleting tags: moderator and above). Stack it
+// after Middleware so the user ID is already in the context.
+//   - Look the role up from the database on every request (lookup is a small
+//     interface like RoleOf(ctx, userID), so auth does not import repository).
+//     Do not put the role in the JWT: a demoted user would keep the old role
+//     until their token expires.
+//   - Compare by rank (user < moderator < community_manager < owner), with
+//     the ranks kept next to the Role enum in model/enums.go.
+//   - Answer 403 if the role is too low, 401 if the user no longer exists.
+//   - Checks that depend on a specific item (only the author may edit their
+//     novel) stay in the service layer.
+
 // UserIDFromContext returns the ID of the logged-in user that Middleware put
 // in ctx. ok is false if the request did not go through Middleware.
 func UserIDFromContext(ctx context.Context) (string, bool) {

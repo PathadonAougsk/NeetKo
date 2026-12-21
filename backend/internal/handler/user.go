@@ -63,17 +63,18 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id, err := h.services.Register(r.Context(), *user.Username, *user.Password, *user.Email)
-	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrUsernameTaken):
-			http.Error(w, "Username has already been taken!", http.StatusConflict)
-		case errors.Is(err, service.ErrEmailTaken):
-			http.Error(w, "Email has already been taken!", http.StatusConflict)
-		case errors.Is(err, sqlite3.ErrConstraintUnique): // two signups at the same moment
-			http.Error(w, "Username or email has already been taken", http.StatusConflict)
-		default:
-			http.Error(w, "Failed to create user", http.StatusInternalServerError)
-		}
+	switch {
+	case errors.Is(err, service.ErrUsernameTaken):
+		http.Error(w, "Username has already been taken!", http.StatusConflict)
+		return
+	case errors.Is(err, service.ErrEmailTaken):
+		http.Error(w, "Email has already been taken!", http.StatusConflict)
+		return
+	case errors.Is(err, sqlite3.ErrConstraintUnique): // two signups at the same moment
+		http.Error(w, "Username or email has already been taken", http.StatusConflict)
+		return
+	case err != nil:
+		http.Error(w, "Failed to create user", http.StatusInternalServerError)
 		return
 	}
 
@@ -102,11 +103,11 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userID, err := h.services.Login(r.Context(), *user.Email, *user.Password)
-	if err != nil {
-		if errors.Is(err, service.ErrInvalidCredentials) {
-			http.Error(w, "Invalid email or password", http.StatusUnauthorized)
-			return
-		}
+	switch {
+	case errors.Is(err, service.ErrInvalidCredentials):
+		http.Error(w, "Invalid email or password", http.StatusUnauthorized)
+		return
+	case err != nil:
 		http.Error(w, "Failed to login", http.StatusInternalServerError)
 		return
 	}

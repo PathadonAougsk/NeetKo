@@ -91,7 +91,7 @@ func (r *NovelRepository) Insert(ctx context.Context, authorID string, title str
 // A novel waiting to be deleted is still returned, with DeletedAt set; hiding
 // it is up to the caller.
 // It returns sql.ErrNoRows if there is no novel with that ID.
-func (r *NovelRepository) Query(ctx context.Context, novelID string) (*model.Novel, error) {
+func (r *NovelRepository) GetById(ctx context.Context, novelID string) (*model.Novel, error) {
 	// List the columns instead of SELECT *, so the order always matches Scan.
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, author, title, description, cover_url, review_status,
@@ -141,15 +141,15 @@ var novelColumns = map[string]string{
 //
 // updated_at is set to now. It returns sql.ErrNoRows if there is no novel
 // with that ID.
-func (r *NovelRepository) Update(ctx context.Context, novelID string, changes map[string]any) error {
+func (r *NovelRepository) Edit(ctx context.Context, novelID string, changes map[string]any) (*string, error) {
 	if len(changes) == 0 {
-		return errors.New("no fields to update")
+		return nil, errors.New("no fields to update")
 	}
 
 	fields := make([]string, 0, len(changes))
 	for field := range changes {
 		if _, ok := novelColumns[field]; !ok {
-			return fmt.Errorf("field %q cannot be changed", field)
+			return nil, fmt.Errorf("field %q cannot be changed", field)
 		}
 		fields = append(fields, field)
 	}
@@ -169,7 +169,7 @@ func (r *NovelRepository) Update(ctx context.Context, novelID string, changes ma
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
@@ -178,18 +178,23 @@ func (r *NovelRepository) Update(ctx context.Context, novelID string, changes ma
 		args...,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	n, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if n == 0 {
-		return sql.ErrNoRows
+		return nil, sql.ErrNoRows
 	}
 
-	return tx.Commit()
+	err = tx.Commit()
+	if err != nil {
+		return nil, err
+	}
+
+	return &novelID, nil
 }
 
 // DeleteExpired permanently deletes every novel whose deletion deadline
@@ -220,10 +225,10 @@ func (r *NovelRepository) DeleteExpired(ctx context.Context) error {
 // setting deleted_at to 90 days from now (UTC). DeleteExpired deletes it once
 // that date has passed. To cancel, set DeletedAt to nil with Update.
 // It returns sql.ErrNoRows if there is no novel with that ID.
-func (r *NovelRepository) ScheduleDeletion(ctx context.Context, novelID string) error {
+func (r *NovelRepository) ScheduleDeletion(ctx context.Context, novelID string) (*string, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
@@ -233,17 +238,121 @@ func (r *NovelRepository) ScheduleDeletion(ctx context.Context, novelID string) 
 	)
 
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	n, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if n <= 0 {
-		return sql.ErrNoRows
+		return nil, sql.ErrNoRows
 	}
 
-	return tx.Commit()
+	err = tx.Commit()
+	if err != nil {
+		return nil, err
+	}
+
+	return &novelID, nil
+}
+
+// likeEscaper escapes the LIKE wildcards % and _ (and the escape character
+// itself) so they match literally.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// GetByTitle returns up to limit novels whose title contains query,
+// ignoring case for ASCII letters, newest first. Novels marked for deletion
+// and hidden novels are left out. It returns an empty slice, not an error,
+// if nothing matches.
+func (r *NovelRepository) GetByTitle(ctx context.Context, query string, limit int) ([]model.Novel, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, author, title, description, cover_url, review_status,
+		       hidden, publish_at, created_at, updated_at, deleted_at
+		FROM novel
+		WHERE title LIKE ? ESCAPE '\'
+		  AND deleted_at IS NULL
+		  AND hidden = 0
+		ORDER BY created_at DESC
+		LIMIT ?;
+	`, "%"+likeEscaper.Replace(query)+"%", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanNovels(rows)
+}
+
+// GetByTag returns up to limit novels that have every tag in tagIDs, newest
+// first. Duplicate IDs in tagIDs are ignored. Novels marked for deletion and
+// hidden novels are left out. It returns an empty slice, not an error, if
+// nothing matches.
+func (r *NovelRepository) GetByTag(ctx context.Context, tagIDs []int64, limit int) ([]model.Novel, error) {
+	if len(tagIDs) == 0 {
+		return nil, errors.New("no tags to filter by")
+	}
+
+	// Drop duplicates, or the HAVING count below could never match.
+	seen := make(map[int64]bool, len(tagIDs))
+	args := make([]any, 0, len(tagIDs)+2)
+	for _, id := range tagIDs {
+		if !seen[id] {
+			seen[id] = true
+			args = append(args, id)
+		}
+	}
+	placeholders := strings.Repeat("?, ", len(args)-1) + "?"
+	args = append(args, len(args), limit)
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, author, title, description, cover_url, review_status,
+		       hidden, publish_at, created_at, updated_at, deleted_at
+		FROM novel
+		WHERE deleted_at IS NULL
+		  AND hidden = 0
+		  AND id IN (
+			SELECT novel
+			FROM novel_tag
+			WHERE tag IN (`+placeholders+`)
+			GROUP BY novel
+			HAVING COUNT(*) = ?
+		  )
+		ORDER BY created_at DESC
+		LIMIT ?;
+	`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanNovels(rows)
+}
+
+// scanNovels reads every row of a query that selects the novel columns in
+// the order GetById uses. It returns an empty slice if there are no rows.
+func scanNovels(rows *sql.Rows) ([]model.Novel, error) {
+	novels := []model.Novel{}
+	for rows.Next() {
+		var n model.Novel
+		if err := rows.Scan(
+			&n.ID,
+			&n.AuthorID,
+			&n.Title,
+			&n.Description,
+			&n.CoverURL,
+			&n.ReviewStatus,
+			&n.Hidden,
+			&n.PublishAt,
+			&n.CreatedAt,
+			&n.UpdatedAt,
+			&n.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		novels = append(novels, n)
+	}
+
+	return novels, rows.Err()
 }

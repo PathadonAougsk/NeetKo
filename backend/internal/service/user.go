@@ -34,18 +34,18 @@ func NewUserService(users *repository.UserRepository) *UserService {
 // fails with sqlite3.ErrConstraintUnique from the insert.
 func (s *UserService) Register(ctx context.Context, username string, password string, email string) (string, error) {
 	_, err := s.users.GetByUsername(ctx, username)
-	if err == nil {
+	switch {
+	case err == nil:
 		return "", ErrUsernameTaken
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	case !errors.Is(err, sql.ErrNoRows):
 		return "", err
 	}
 
 	_, err = s.users.GetByEmail(ctx, email)
-	if err == nil {
+	switch {
+	case err == nil:
 		return "", ErrEmailTaken
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	case !errors.Is(err, sql.ErrNoRows):
 		return "", err
 	}
 
@@ -63,18 +63,21 @@ func (s *UserService) Register(ctx context.Context, username string, password st
 // wrong, without saying which, so it does not reveal who has an account.
 func (s *UserService) Login(ctx context.Context, email string, password string) (string, error) {
 	u, err := s.users.GetByEmail(ctx, email)
-	if errors.Is(err, sql.ErrNoRows) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		return "", ErrInvalidCredentials
-	}
-	if err != nil {
+	case err != nil:
 		return "", err
 	}
-	if err := s.users.ComparePassword(ctx, email, password); err != nil {
-		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-			return "", ErrInvalidCredentials
-		}
+
+	err = s.users.ComparePassword(ctx, email, password)
+	switch {
+	case errors.Is(err, bcrypt.ErrMismatchedHashAndPassword):
+		return "", ErrInvalidCredentials
+	case err != nil:
 		return "", err
 	}
+
 	return u.ID, nil
 }
 
@@ -82,14 +85,12 @@ func (s *UserService) Login(ctx context.Context, email string, password string) 
 // It returns ErrUserNotExist if there is no such user.
 func (s *UserService) Me(ctx context.Context, uuid string) (*model.User, error) {
 	u, err := s.users.GetByUUID(ctx, uuid)
-
-	if errors.Is(err, sql.ErrNoRows) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		return nil, ErrUserNotExist
-	}
-
-	if err != nil {
+	case err != nil:
 		return nil, err
 	}
 
-	return u, err
+	return u, nil
 }

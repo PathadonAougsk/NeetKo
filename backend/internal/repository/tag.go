@@ -72,7 +72,7 @@ func (r *TagRepository) Insert(ctx context.Context, title string, nsfw bool) (*i
 	if err != nil {
 		return nil, err
 	}
-	return &id, err
+	return &id, nil
 }
 
 // QueryAll lists every tag, sorted by ID. It returns an empty slice if there

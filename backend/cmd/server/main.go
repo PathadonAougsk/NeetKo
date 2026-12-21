@@ -69,14 +69,21 @@ func main() {
 	}
 
 	userService := service.NewUserService(users)
+	novelService := service.NewNovelService(novels)
 	tokens := auth.NewTokenManager(secret, 10*time.Minute)
 	userHandler := handler.NewUserHandler(userService, tokens)
+	novelHandler := handler.NewNovelHandler(novelService, tokens)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /register", userHandler.Register)
 	mux.HandleFunc("POST /login", userHandler.Login)
 	mux.Handle("POST /logout", tokens.Middleware(http.HandlerFunc(userHandler.Logout)))
 	mux.Handle("GET /me", tokens.Middleware(http.HandlerFunc(userHandler.Me)))
+	mux.Handle("POST /novel", tokens.Middleware(http.HandlerFunc(novelHandler.Insert)))
+	mux.HandleFunc("GET /novel/search", novelHandler.GetByTitle)
+	mux.HandleFunc("GET /novel/by-tag", novelHandler.GetByTag)
+	mux.Handle("PATCH /novel/{id}", tokens.Middleware(http.HandlerFunc(novelHandler.Edit)))
+	mux.Handle("DELETE /novel/{id}", tokens.Middleware(http.HandlerFunc(novelHandler.Delete)))
 
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }
