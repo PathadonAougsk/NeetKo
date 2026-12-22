@@ -21,7 +21,7 @@ func TestReadingProgress(t *testing.T) {
 		t.Error("second Insert for the same user and novel should fail")
 	}
 
-	if err := readingProgress.Update(ctx, reader, novelID, map[string]any{"ChapterID": ch2}); err != nil {
+	if err := readingProgress.Edit(ctx, reader, novelID, map[string]any{"ChapterID": ch2}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := readingProgress.QueryByUser(ctx, reader)
@@ -32,7 +32,7 @@ func TestReadingProgress(t *testing.T) {
 		t.Errorf("expected one row pointing at chapter 2, got %+v", list)
 	}
 
-	if err := readingProgress.Update(ctx, reader, novelID, map[string]any{"NovelID": "x"}); err == nil {
+	if err := readingProgress.Edit(ctx, reader, novelID, map[string]any{"NovelID": "x"}); err == nil {
 		t.Error("updating NovelID should be refused")
 	}
 

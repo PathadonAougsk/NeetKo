@@ -121,7 +121,7 @@ func (r *NovelRepository) GetById(ctx context.Context, novelID string) (*model.N
 	return &n, nil
 }
 
-// novelColumns maps the Novel fields that Update may change to their
+// novelColumns maps the Novel fields that Edit may change to their
 // column names in the novel table. ID, AuthorID and CreatedAt are left out on
 // purpose, and updated_at is set automatically.
 var novelColumns = map[string]string{
@@ -134,10 +134,10 @@ var novelColumns = map[string]string{
 	"DeletedAt":    "deleted_at",
 }
 
-// Update changes the given fields of the novel with ID novelID.
+// Edit changes the given fields of the novel with ID novelID.
 // changes maps a Novel field name to its new value, e.g.
 //
-//	r.Update(ctx, id, map[string]any{"Title": "New title", "Hidden": true})
+//	r.Edit(ctx, id, map[string]any{"Title": "New title", "Hidden": true})
 //
 // updated_at is set to now. It returns sql.ErrNoRows if there is no novel
 // with that ID.
@@ -223,7 +223,7 @@ func (r *NovelRepository) DeleteExpired(ctx context.Context) error {
 
 // ScheduleDeletion marks the novel with ID novelID for deletion by
 // setting deleted_at to 90 days from now (UTC). DeleteExpired deletes it once
-// that date has passed. To cancel, set DeletedAt to nil with Update.
+// that date has passed. To cancel, set DeletedAt to nil with Edit.
 // It returns sql.ErrNoRows if there is no novel with that ID.
 func (r *NovelRepository) ScheduleDeletion(ctx context.Context, novelID string) (*string, error) {
 	tx, err := r.db.BeginTx(ctx, nil)

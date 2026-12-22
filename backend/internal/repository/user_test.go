@@ -30,6 +30,29 @@ func TestUserInsertAndGet(t *testing.T) {
 	}
 }
 
+func TestUserRoleOf(t *testing.T) {
+	ctx := context.Background()
+	id, err := users.Insert(ctx, "roleuser", "12345678", "role@gmail.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if role, err := users.RoleOf(ctx, id); err != nil || role != "user" {
+		t.Errorf("RoleOf(new user) = %q, %v, want \"user\"", role, err)
+	}
+
+	if err := users.Edit(ctx, "roleuser", map[string]any{"Role": "moderator"}); err != nil {
+		t.Fatal(err)
+	}
+	if role, err := users.RoleOf(ctx, id); err != nil || role != "moderator" {
+		t.Errorf("RoleOf(after promote) = %q, %v, want \"moderator\"", role, err)
+	}
+
+	if _, err := users.RoleOf(ctx, "missing"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("RoleOf(missing) err = %v, want sql.ErrNoRows", err)
+	}
+}
+
 func TestUserComparePassword(t *testing.T) {
 	ctx := context.Background()
 	users.Insert(ctx, "pwuser", "right-pass", "pw@gmail.com")
@@ -47,7 +70,7 @@ func TestUserUpdate(t *testing.T) {
 	id := newUser(t)
 	u, _ := users.GetByUUID(ctx, id)
 
-	if err := users.Update(ctx, u.Username, map[string]any{"Bio": "hello"}); err != nil {
+	if err := users.Edit(ctx, u.Username, map[string]any{"Bio": "hello"}); err != nil {
 		t.Fatal(err)
 	}
 	u, _ = users.GetByUUID(ctx, id)
@@ -55,10 +78,10 @@ func TestUserUpdate(t *testing.T) {
 		t.Errorf("Bio = %q, want hello", u.Bio)
 	}
 
-	if err := users.Update(ctx, u.Username, map[string]any{"ID": "x"}); err == nil {
+	if err := users.Edit(ctx, u.Username, map[string]any{"ID": "x"}); err == nil {
 		t.Error("updating ID should be refused")
 	}
-	if err := users.Update(ctx, "nobody", map[string]any{"Bio": "x"}); !errors.Is(err, sql.ErrNoRows) {
+	if err := users.Edit(ctx, "nobody", map[string]any{"Bio": "x"}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("unknown user err = %v, want sql.ErrNoRows", err)
 	}
 }
@@ -82,7 +105,7 @@ func TestUserDeletion(t *testing.T) {
 	}
 
 	// Push the deadline into the past: now it goes.
-	users.Update(ctx, u.Username, map[string]any{"DeletedAt": time.Now().UTC().AddDate(0, 0, -2)})
+	users.Edit(ctx, u.Username, map[string]any{"DeletedAt": time.Now().UTC().AddDate(0, 0, -2)})
 	if err := users.DeleteExpired(ctx); err != nil {
 		t.Fatal(err)
 	}

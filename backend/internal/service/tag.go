@@ -40,7 +40,7 @@ func (s *TagService) Insert(ctx context.Context, title string, nsfw bool) (*stri
 // Edit changes the given fields of the tag with ID id. changes maps a Tag
 // field name ("Title", "NSFW") to its new value.
 func (s *TagService) Edit(ctx context.Context, id int64, changes map[string]any) error {
-	err := s.tag.Update(ctx, id, changes)
+	err := s.tag.Edit(ctx, id, changes)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return ErrTagNotExist

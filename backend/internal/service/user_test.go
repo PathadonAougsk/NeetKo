@@ -13,6 +13,13 @@ import (
 
 var UserService *service.UserService
 
+// Shared with the other service tests, which build their own fixtures.
+var (
+	ChapterReviewService *service.ChapterReviewService
+	ChapterRepo          *repository.ChapterRepository
+	NovelRepo            *repository.NovelRepository
+)
+
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
@@ -69,6 +76,9 @@ func run(m *testing.M) int {
 	}
 
 	UserService = service.NewUserService(users)
+	ChapterReviewService = service.NewChapterReviewService(chapterReviews, chapters, novels)
+	ChapterRepo = chapters
+	NovelRepo = novels
 	return m.Run()
 }
 

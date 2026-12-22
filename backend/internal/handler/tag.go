@@ -20,7 +20,7 @@ type editableTagFields struct {
 }
 
 // toChanges returns the fields that were sent, keyed by Tag field name, in
-// the form TagRepository.Update expects.
+// the form TagRepository.Edit expects.
 func (f editableTagFields) toChanges() map[string]any {
 	changes := map[string]any{}
 	if f.Title != nil {

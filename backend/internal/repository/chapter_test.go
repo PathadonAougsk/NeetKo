@@ -61,17 +61,17 @@ func TestChapterUpdate(t *testing.T) {
 	newChapter(t, novelID, 1)
 	newChapter(t, novelID, 2)
 
-	if err := chapters.Update(ctx, novelID, 1, map[string]any{"Title": "Renamed", "Episode": 5}); err != nil {
+	if err := chapters.Edit(ctx, novelID, 1, map[string]any{"Title": "Renamed", "Episode": 5}); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := chapters.Query(ctx, novelID, 5); err != nil || c.Title != "Renamed" {
 		t.Errorf("update not applied: %+v, %v", c, err)
 	}
 
-	if err := chapters.Update(ctx, novelID, 5, map[string]any{"Episode": 2}); err == nil {
+	if err := chapters.Edit(ctx, novelID, 5, map[string]any{"Episode": 2}); err == nil {
 		t.Error("moving onto an existing episode should fail")
 	}
-	if err := chapters.Update(ctx, novelID, 99, map[string]any{"Title": "x"}); !errors.Is(err, sql.ErrNoRows) {
+	if err := chapters.Edit(ctx, novelID, 99, map[string]any{"Title": "x"}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("unknown chapter err = %v, want sql.ErrNoRows", err)
 	}
 }

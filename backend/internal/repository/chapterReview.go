@@ -22,7 +22,7 @@ func NewChapterReviewRepository(db *sql.DB) *ChapterReviewRepository {
 // not a draft, e.g. it is already submitted or published.
 var ErrChapterNotDraft = errors.New("chapter is not a draft")
 
-// ErrBadReviewStatus is returned by Update when the new status is
+// ErrBadReviewStatus is returned by Edit when the new status is
 // not approved or rejected.
 var ErrBadReviewStatus = errors.New("review status must be approved or rejected")
 
@@ -101,6 +101,39 @@ func (r *ChapterReviewRepository) QueryByStatus(ctx context.Context, status stri
 	return reviews, nil
 }
 
+// QueryById returns the chapter that the review with ID reviewID is for,
+// contents included. The chapter is read as it is now, so its contents may
+// differ from the copy the review holds.
+// It returns sql.ErrNoRows if there is no review with that ID.
+func (r *ChapterReviewRepository) QueryById(ctx context.Context, reviewID int64) (*model.Chapter, error) {
+	// List the columns instead of SELECT *, so the order always matches Scan.
+	row := r.db.QueryRowContext(ctx, `
+		SELECT c.id, c.novel, c.episode, c.title, c.contents, c.state,
+		       c.publish_at, c.created_at, c.updated_at
+		FROM chapter_review cr
+		JOIN chapter c ON c.id = cr.chapter
+		WHERE cr.id = ?;
+	`, reviewID)
+
+	var c model.Chapter
+	err := row.Scan(
+		&c.ID,
+		&c.NovelID,
+		&c.Episode,
+		&c.Title,
+		&c.Contents,
+		&c.State,
+		&c.PublishAt,
+		&c.CreatedAt,
+		&c.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err // sql.ErrNoRows when the review does not exist
+	}
+
+	return &c, nil
+}
+
 // Insert submits the chapter with ID chapterID for review: the
 // chapter's state becomes submitted, and a pending review is added holding a
 // copy of the chapter's current contents. Both happen together or not at all.
@@ -164,7 +197,7 @@ func (r *ChapterReviewRepository) Insert(ctx context.Context, chapterID string) 
 	return id, nil
 }
 
-// Update records a moderator's decision on the pending review
+// Edit records a moderator's decision on the pending review
 // with ID reviewID. status must be model.ReviewApproved or
 // model.ReviewRejected; comment may be empty. The chapter moves on with it,
 // in the same transaction:
@@ -174,7 +207,7 @@ func (r *ChapterReviewRepository) Insert(ctx context.Context, chapterID string) 
 //
 // It returns ErrBadReviewStatus for any other status, and sql.ErrNoRows if
 // there is no pending review with that ID (it may already be decided).
-func (r *ChapterReviewRepository) Update(ctx context.Context, reviewID int64, status model.ReviewStatus, reviewerID string, comment string) error {
+func (r *ChapterReviewRepository) Edit(ctx context.Context, reviewID int64, status model.ReviewStatus, reviewerID string, comment string) error {
 	if status != model.ReviewApproved && status != model.ReviewRejected {
 		return ErrBadReviewStatus
 	}
@@ -217,6 +250,40 @@ func (r *ChapterReviewRepository) Update(ctx context.Context, reviewID int64, st
 	)
 	if err != nil {
 		return err
+	}
+
+	return tx.Commit()
+}
+
+// EditComment replaces the comment on the decided review with ID reviewID;
+// comment may be empty. The moderator with ID userID who edits it becomes
+// the review's reviewer. The status and the chapter's state are left as
+// they are. A pending review's comment cannot
+// be edited, since deciding it sets the comment.
+// It returns sql.ErrNoRows if there is no decided review with that ID.
+func (r *ChapterReviewRepository) EditComment(ctx context.Context, reviewID int64, userID string, comment string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `
+		UPDATE chapter_review SET comment = ?, reviewer = ?
+		WHERE id = ? AND status != 'pending';`,
+		comment,
+		userID,
+		reviewID,
+	)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
 	}
 
 	return tx.Commit()

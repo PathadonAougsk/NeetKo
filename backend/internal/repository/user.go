@@ -170,7 +170,22 @@ func (r *UserRepository) GetByUUID(ctx context.Context, id string) (*model.User,
 	return &u, nil
 }
 
-// userColumns maps the User field names that Update may change to their
+// RoleOf returns the role of the user with ID userID, read fresh from the
+// database so a role change applies on the user's next request. It returns
+// sql.ErrNoRows if there is no user with that ID.
+func (r *UserRepository) RoleOf(ctx context.Context, userID string) (string, error) {
+	var role string
+	err := r.db.QueryRowContext(ctx,
+		"SELECT role FROM user WHERE id = ?;", userID,
+	).Scan(&role)
+	if err != nil {
+		return "", err // sql.ErrNoRows when the user does not exist
+	}
+
+	return role, nil
+}
+
+// userColumns maps the User field names that Edit may change to their
 // column names in the user table. A field missing here (like ID or
 // CreatedAt) can never be changed.
 var userColumns = map[string]string{
@@ -186,15 +201,15 @@ var userColumns = map[string]string{
 	"DeletedAt":   "deleted_at",
 }
 
-// Update changes the given fields of the user with this username.
+// Edit changes the given fields of the user with this username.
 // changes maps a User field name to its new value, e.g.
 //
-//	r.Update(ctx, "neko", map[string]any{"Bio": "hi", "AvatarURL": "https://..."})
+//	r.Edit(ctx, "neko", map[string]any{"Bio": "hi", "AvatarURL": "https://..."})
 //
 // A "Password" value is the raw password (a string); it is hashed here, like
 // in Insert. updated_at is set to now. It returns sql.ErrNoRows if there is
 // no user with that username.
-func (r *UserRepository) Update(ctx context.Context, username string, changes map[string]any) error {
+func (r *UserRepository) Edit(ctx context.Context, username string, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}
@@ -329,7 +344,7 @@ func (r *UserRepository) DeleteExpired(ctx context.Context) error {
 // ScheduleDeletion marks the account of the user with ID userID for
 // deletion (AT-DELETE-01) by setting deleted_at to 90 days from now (UTC).
 // DeleteExpired deletes it once that date has passed. To cancel, set DeletedAt
-// to nil with Update. It returns sql.ErrNoRows if there is no user with
+// to nil with Edit. It returns sql.ErrNoRows if there is no user with
 // that ID.
 func (r *UserRepository) ScheduleDeletion(ctx context.Context, userID string) error {
 	tx, err := r.db.BeginTx(ctx, nil)

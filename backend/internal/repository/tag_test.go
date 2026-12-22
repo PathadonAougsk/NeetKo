@@ -43,17 +43,17 @@ func TestTagUpdate(t *testing.T) {
 	ctx := context.Background()
 	id, _ := tags.Insert(ctx, uniq("tag"), false)
 
-	if err := tags.Update(ctx, *id, map[string]any{"Title": "Renamed", "NSFW": true}); err != nil {
+	if err := tags.Edit(ctx, *id, map[string]any{"Title": "Renamed", "NSFW": true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := findTag(t, *id); got == nil || got.Title != "Renamed" || !got.NSFW {
 		t.Errorf("update not applied: %+v", got)
 	}
 
-	if err := tags.Update(ctx, *id, map[string]any{"ID": 5}); err == nil {
+	if err := tags.Edit(ctx, *id, map[string]any{"ID": 5}); err == nil {
 		t.Error("updating ID should be refused")
 	}
-	if err := tags.Update(ctx, -1, map[string]any{"Title": "x"}); !errors.Is(err, sql.ErrNoRows) {
+	if err := tags.Edit(ctx, -1, map[string]any{"Title": "x"}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("unknown tag err = %v, want sql.ErrNoRows", err)
 	}
 }

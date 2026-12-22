@@ -51,7 +51,7 @@ func (r *ReadingProgressRepository) CreateTable(ctx context.Context) error {
 // Insert records that the user with ID userID has read up to
 // the chapter with ID chapterID in the novel with ID novelID.
 // It fails if the user already has progress in that novel (use
-// Update instead), or if the user, novel or chapter does not
+// Edit instead), or if the user, novel or chapter does not
 // exist.
 func (r *ReadingProgressRepository) Insert(ctx context.Context, userID string, novelID string, chapterID string) error {
 	rp := model.NewReadingProgress(userID, novelID, chapterID)
@@ -125,18 +125,18 @@ func (r *ReadingProgressRepository) QueryByUser(ctx context.Context, userID stri
 }
 
 // readingProgressColumns maps the ReadingProgress field names that
-// Update accepts to their column names in the reading_progress
+// Edit accepts to their column names in the reading_progress
 // table.
 var readingProgressColumns = map[string]string{
 	"ChapterID": "chapter",
 }
 
-// Update changes the reading progress of the user with ID
+// Edit changes the reading progress of the user with ID
 // userID in the novel with ID novelID. changes maps ReadingProgress field
 // names to new values; only ChapterID can be changed. updated_at is set to now.
 // It returns an error if changes is empty or names a field that cannot be
 // changed, and sql.ErrNoRows if the user has no progress in that novel.
-func (r *ReadingProgressRepository) Update(ctx context.Context, userID string, novelID string, changes map[string]any) error {
+func (r *ReadingProgressRepository) Edit(ctx context.Context, userID string, novelID string, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}

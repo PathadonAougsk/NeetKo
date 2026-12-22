@@ -19,16 +19,18 @@ import (
 )
 
 var (
-	tokens *auth.TokenManager
-	mux    *http.ServeMux
+	tokens    *auth.TokenManager
+	mux       *http.ServeMux
+	novelRepo *repository.NovelRepository
+	userRepo  *repository.UserRepository
 )
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
 
-// run sets up a fresh database with only the user table, wires the handler
-// the same way main does, then runs the tests.
+// run sets up a fresh database with the tables the handlers under test use,
+// wires the handlers the same way main does, then runs the tests.
 func run(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "neetko-handler-test-*")
 	if err != nil {
@@ -43,8 +45,18 @@ func run(m *testing.M) int {
 	defer db.Close()
 
 	users := repository.NewUserRepository(db)
-	if err := users.CreateTable(context.Background()); err != nil {
-		log.Fatal(err)
+	userRepo = users
+	novelRepo = repository.NewNovelRepository(db)
+	chapters := repository.NewChapterRepository(db)
+	reviews := repository.NewChapterReviewRepository(db)
+	progress := repository.NewReadingProgressRepository(db)
+	for _, create := range []func(context.Context) error{
+		users.CreateTable, novelRepo.CreateTable, chapters.CreateTable,
+		reviews.CreateTable, progress.CreateTable,
+	} {
+		if err := create(context.Background()); err != nil {
+			log.Fatal(err)
+		}
 	}
 
 	tokens = auth.NewTokenManager("test-secret", 10*time.Minute)
@@ -55,6 +67,26 @@ func run(m *testing.M) int {
 	mux.HandleFunc("POST /login", h.Login)
 	mux.Handle("POST /logout", tokens.Middleware(http.HandlerFunc(h.Logout)))
 	mux.Handle("GET /me", tokens.Middleware(http.HandlerFunc(h.Me)))
+
+	ch := handler.NewChapterHandler(service.NewChapterService(chapters, novelRepo))
+	mux.HandleFunc("GET /novel/{id}/chapter", ch.GetAll)
+	mux.HandleFunc("GET /novel/{id}/chapter/{episode}", ch.Get)
+	mux.Handle("POST /novel/{id}/chapter", tokens.Middleware(http.HandlerFunc(ch.Insert)))
+	mux.Handle("PATCH /novel/{id}/chapter/{episode}", tokens.Middleware(http.HandlerFunc(ch.Edit)))
+	mux.Handle("DELETE /novel/{id}/chapter/{episode}", tokens.Middleware(http.HandlerFunc(ch.Delete)))
+
+	moderator := auth.RequireRole(users, "moderator")
+	rv := handler.NewChapterReviewHandler(service.NewChapterReviewService(reviews, chapters, novelRepo))
+	mux.Handle("POST /novel/{id}/chapter/{episode}/review", tokens.Middleware(http.HandlerFunc(rv.Submit)))
+	mux.Handle("GET /review", tokens.Middleware(moderator(http.HandlerFunc(rv.GetByStatus))))
+	mux.Handle("PATCH /review/{id}", tokens.Middleware(moderator(http.HandlerFunc(rv.Decide))))
+	mux.Handle("PATCH /review/{id}/comment", tokens.Middleware(moderator(http.HandlerFunc(rv.EditComment))))
+	mux.Handle("DELETE /review/{id}", tokens.Middleware(moderator(http.HandlerFunc(rv.Delete))))
+
+	rp := handler.NewReadingProgressHandler(service.NewReadingProgressService(progress, chapters))
+	mux.Handle("PUT /novel/{id}/progress", tokens.Middleware(http.HandlerFunc(rp.Save)))
+	mux.Handle("DELETE /novel/{id}/progress", tokens.Middleware(http.HandlerFunc(rp.Delete)))
+	mux.Handle("GET /me/progress", tokens.Middleware(http.HandlerFunc(rp.GetMine)))
 
 	return m.Run()
 }

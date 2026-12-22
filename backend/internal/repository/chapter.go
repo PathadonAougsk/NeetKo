@@ -164,7 +164,7 @@ func (r *ChapterRepository) QueryByNovel(ctx context.Context, novelId string) ([
 	return c, nil
 }
 
-// chapterColumns maps the Chapter fields that Update may change to their
+// chapterColumns maps the Chapter fields that Edit may change to their
 // column names in the chapter table. ID, NovelID and CreatedAt are left out on
 // purpose, and updated_at is set automatically.
 var chapterColumns = map[string]string{
@@ -175,15 +175,15 @@ var chapterColumns = map[string]string{
 	"PublishAt": "publish_at",
 }
 
-// Update changes the given fields of the chapter with the given episode
+// Edit changes the given fields of the chapter with the given episode
 // in the novel with ID novelID. changes maps a Chapter field name to its new
 // value, e.g.
 //
-//	r.Update(ctx, novelID, 3, map[string]any{"Title": "New title", "Episode": 4})
+//	r.Edit(ctx, novelID, 3, map[string]any{"Title": "New title", "Episode": 4})
 //
 // updated_at is set to now. It returns sql.ErrNoRows if there is no such
 // chapter. Changing Episode fails if the novel already has that episode.
-func (r *ChapterRepository) Update(ctx context.Context, novelID string, episode int, changes map[string]any) error {
+func (r *ChapterRepository) Edit(ctx context.Context, novelID string, episode int, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}

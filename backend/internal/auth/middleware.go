@@ -2,7 +2,10 @@ package auth
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log"
+	"neetneko/backend/internal/model"
 	"net/http"
 	"time"
 )
@@ -45,6 +48,10 @@ func (tm *TokenManager) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+type lookup interface {
+	RoleOf(ctx context.Context, userID string) (string, error)
+}
+
 // TODO: add RequireRole(lookup, minRole) for routes that need a minimum role
 // (e.g. creating, editing and deleting tags: moderator and above). Stack it
 // after Middleware so the user ID is already in the context.
@@ -57,6 +64,35 @@ func (tm *TokenManager) Middleware(next http.Handler) http.Handler {
 //   - Answer 403 if the role is too low, 401 if the user no longer exists.
 //   - Checks that depend on a specific item (only the author may edit their
 //     novel) stay in the service layer.
+func RequireRole(l lookup, minRole model.Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			userID, ok := UserIDFromContext(r.Context())
+			if !ok {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+
+			role, err := l.RoleOf(r.Context(), userID)
+			if errors.Is(err, sql.ErrNoRows) {
+				// The token is valid but the user was deleted since.
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			if err != nil {
+				log.Print(err)
+				http.Error(w, "internal server error", http.StatusInternalServerError)
+				return
+			}
+
+			if !model.Role(role).AtLeast(minRole) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
 
 // UserIDFromContext returns the ID of the logged-in user that Middleware put
 // in ctx. ok is false if the request did not go through Middleware.

@@ -114,21 +114,21 @@ func (r *TagRepository) QueryAll(ctx context.Context) ([]model.Tag, error) {
 	return t, nil
 }
 
-// tagColumns maps the Tag fields that Update may change to their column
+// tagColumns maps the Tag fields that Edit may change to their column
 // names in the tag table. ID is left out on purpose.
 var tagColumns = map[string]string{
 	"Title": "title",
 	"NSFW":  "nsfw",
 }
 
-// Update changes the given fields of the tag with ID id. changes maps a Tag
+// Edit changes the given fields of the tag with ID id. changes maps a Tag
 // field name to its new value, e.g.
 //
-//	r.Update(ctx, id, map[string]any{"Title": "Fantasy", "NSFW": false})
+//	r.Edit(ctx, id, map[string]any{"Title": "Fantasy", "NSFW": false})
 //
 // It returns sql.ErrNoRows if there is no tag with that ID, and fails if the
 // new title is already taken.
-func (r *TagRepository) Update(ctx context.Context, id int64, changes map[string]any) error {
+func (r *TagRepository) Edit(ctx context.Context, id int64, changes map[string]any) error {
 	if len(changes) == 0 {
 		return errors.New("no fields to update")
 	}

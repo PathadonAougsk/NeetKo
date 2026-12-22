@@ -1,12 +1,16 @@
 package auth_test
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"neetneko/backend/internal/auth"
+	"neetneko/backend/internal/model"
 )
 
 func TestGenerateAndParse(t *testing.T) {
@@ -97,4 +101,52 @@ func TestMiddleware(t *testing.T) {
 			t.Errorf("expected a refreshed HttpOnly session cookie, got %v", c)
 		}
 	})
+}
+
+// fakeRoles answers RoleOf from a map, or with err if it is set.
+type fakeRoles struct {
+	roles map[string]string
+	err   error
+}
+
+func (f fakeRoles) RoleOf(ctx context.Context, userID string) (string, error) {
+	if f.err != nil {
+		return "", f.err
+	}
+	role, ok := f.roles[userID]
+	if !ok {
+		return "", sql.ErrNoRows
+	}
+	return role, nil
+}
+
+func TestRequireRole(t *testing.T) {
+	tm := auth.NewTokenManager("secret", time.Minute)
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	roles := fakeRoles{roles: map[string]string{"mod-1": "moderator", "user-1": "user"}}
+
+	tests := []struct {
+		name   string
+		l      fakeRoles
+		userID string
+		want   int
+	}{
+		{"high enough", roles, "mod-1", http.StatusOK},
+		{"too low", roles, "user-1", http.StatusForbidden},
+		{"user deleted", roles, "gone", http.StatusUnauthorized},
+		{"database down", fakeRoles{err: errors.New("db down")}, "mod-1", http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := tm.Middleware(auth.RequireRole(tt.l, model.RoleModerator)(ok))
+			token, _ := tm.Generate(tt.userID)
+			req := httptest.NewRequest("POST", "/tag", nil)
+			req.AddCookie(&http.Cookie{Name: "SessionID", Value: token})
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("code = %d, want %d", rec.Code, tt.want)
+			}
+		})
+	}
 }

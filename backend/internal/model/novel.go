@@ -17,7 +17,7 @@ type Novel struct {
 	DeletedAt    *time.Time // nil = not marked for deletion
 }
 
-// NovelAcceptableEdit lists the Novel fields that NovelRepository.Update is allowed to
+// NovelAcceptableEdit lists the Novel fields that NovelRepository.Edit is allowed to
 // change. A field that is missing here (ID, AuthorID, CreatedAt) can never be
 // changed, and UpdatedAt is set automatically on every update.
 var NovelAcceptableEdit = map[string]bool{
