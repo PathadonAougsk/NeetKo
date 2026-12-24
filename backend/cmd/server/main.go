@@ -22,8 +22,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-
-	db, err := repository.Open("./Neetko.db")
+	db, err := repository.Open("./database/Neetko.db")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -85,6 +84,7 @@ func main() {
 	chapterHandler := handler.NewChapterHandler(chapterService)
 	chapterReviewHandler := handler.NewChapterReviewHandler(chapterReviewService)
 	readingProgressHandler := handler.NewReadingProgressHandler(readingProgressService)
+	healthHandler := handler.NewHealthHandler(db)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /register", userHandler.Register)
@@ -114,5 +114,6 @@ func main() {
 	mux.Handle("PATCH /tag/{id}", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Edit))))
 	mux.Handle("DELETE /tag/{id}", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Delete))))
 
+	mux.Handle("GET /health", healthHandler.HealthCheck())
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }

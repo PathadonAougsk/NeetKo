@@ -1,0 +1,19 @@
+services:
+  backend:
+    build:
+      context: backend
+      dockerfile: docker/Dockerfile.dev
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    env_file:
+      - backend/.env
+    volumes:
+      - db:/app/database
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  db:
