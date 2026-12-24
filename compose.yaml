@@ -1,10 +1,24 @@
 services:
+  frontend:
+    build:
+      context: frontend
+      dockerfile: docker/Dockerfile.dev
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/src/
+          target: /app/src/
+          initial_sync: true
+        - action: rebuild
+          path: ./frontend/bun.lock
   backend:
     build:
       context: backend
       dockerfile: docker/Dockerfile.dev
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "${BACKEND_PORT:-8080}:8080"
     env_file:
       - backend/.env
     volumes:
