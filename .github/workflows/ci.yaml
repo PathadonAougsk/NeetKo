@@ -1,0 +1,41 @@
+name: Build Check
+run-name: Build check for ${{ github.head_ref }} by ${{ github.actor }}
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # compose.yaml requires this file, but it is gitignored. Building needs no real secrets.
+      - name: Create placeholder env file
+        run: touch backend/.env
+      - name: Build the Docker images
+        run: docker compose build
+
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Install dependencies
+        run: go mod download
+      - name: Test with Go
+        shell: bash # enables pipefail, so a test failure is not hidden by tee
+        run: go test -json ./... | tee TestResults.json
+      - name: Upload Go test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Go-results
+          path: backend/TestResults.json
