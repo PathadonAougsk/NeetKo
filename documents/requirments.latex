@@ -4,7 +4,7 @@
 \begin{document}
     \title {Software Soft Requirement}
     \author {Pathadon.a \and Claude}
-    \date {Version 1.02 \\ 18 December 2026}
+    \date {Version 1.05 \\ 24 December 2026}
         \maketitle
         \section{Introduction}
             \subsection{Purpose}
@@ -50,7 +50,7 @@
             \subsection{Constraints}
                 \begin{itemize}
                     \item NeetNeko will run in a single pod, which may contain multiple containers (e.g. the backend and Redis).
-                    \item Tech stack: frontend unknown, backend Golang, database SQLite.
+                    \item Tech stack: frontend Next.js, backend Golang, database SQLite.
                     \item Copyright: NeetNeko claims no rights over user content.
                     \item Data retention: all user data is deleted within 90 days of account deletion, except author fund records (see Security and Privacy).
                 \end{itemize}
@@ -59,7 +59,7 @@
                 \begin{itemize}
                     \item NeetNeko expects about 500 daily users, with up to 2,000 on a busy day.
                     \item NeetNeko will be hosted on a Dell PowerEdge R210 II with 8 GB RAM.
-                    \item NeetNeko will use self-hosted authentication that can run locally, meaning no Supabase or Firebase.
+                    \item NeetNeko will use its own JWT authentication, built into the Go backend, meaning no Supabase, Firebase or separate authentication server.
                     \item NeetNeko will not process payments itself. Donations go through external platforms such as Ko-fi and Patreon.
                     \item NeetNeko will be hosted locally and exposed to the internet via Cloudflare Tunnel, so there will be no separate content delivery network.
                     \item NeetNeko has a one-time budget of 20,000 baht, allocated for advertisement only.
@@ -154,7 +154,7 @@
                     \item \textbf{MOD-HIDE-01} A Moderator may hide a novel.
                     \item \textbf{CM-TIMEOUT-01} A Community Manager may time out a user who violates the rules.
                     \item \textbf{CM-BAN-01} A Community Manager may ban a user who repeatedly violates the rules.
-                    \item \textbf{CM-APPEAL-01} A banned user may appeal by emailing support (e.g. \texttt{support@neetneko.com}).
+                    \item \textbf{CM-APPEAL-01} A banned user may appeal by emailing support (e.g. \texttt{support@neetneko.com}). The Owner handles ban appeals.
                     \item \textbf{OWN-APPOINT-01} The Owner may appoint and remove Moderators and Community Managers.
                 \end{itemize}
         \section{Non-functional Requirement}
@@ -168,7 +168,7 @@
                 Users can use the app with one hand, and everything is readable on small screens.
                 Acceptance criteria: usable on an iPhone 16.
             \subsection{Security and Privacy}
-                Passwords are hashed (algorithm to be determined).
+                Passwords are hashed with bcrypt.
                 Only data needed for NeetNeko's features is collected: email, profile (username, bio, picture),
                 reading history and progress, bookmarks and follows, reading settings, comments, ratings and reviews,
                 and per-novel view counts used for rankings and the author fund.
@@ -283,11 +283,7 @@
             % MoSCoW: Must / Should / Could / Won't for each functional requirement.
 
         \section{Open Question}
-            \begin{itemize}
-                \item Which frontend framework will be used?
-                \item Which self-hosted authentication tool will be used (e.g. Authentik, Keycloak)?
-                \item Who handles ban appeals sent to support?
-            \end{itemize}
+            There are no open questions at the moment.
             % Add more: what VFX includes, moderation rules.
 
         \section{Contributions}
@@ -295,7 +291,8 @@
                 \item[Pathadon.a] Project idea and vision; all product decisions and requirement content, including
                 user classes, operating environment, constraints, hosting, budget, author fund, moderation policy,
                 ranking weights and social features; the backend implementation order; the initial data schema and the final schema decisions,
-                such as keeping a copy of the reviewed chapter text and the 90-day delay before a novel is deleted, and deleting an author's novels with their account.
+                such as keeping a copy of the reviewed chapter text and the 90-day delay before a novel is deleted, and deleting an author's novels with their account;
+                the choice of Next.js as the frontend framework; and the JWT authentication in the backend.
                 \item[Claude] Suggested the document structure; reviewed drafts; fixed grammar, wording and
                 LaTeX formatting; assigned requirement IDs; raised open questions and inconsistencies; and suggested
                 some details that were then approved by Pathadon.a, such as the Recently Updated list, ranking
@@ -304,6 +301,9 @@
                 Pathadon.a, such as a separate chapter review table, chapter IDs and the reading progress table;
                 and wrote the Data Requirement section from the approved schema.
                 Described how chapters and novels are deleted, which Pathadon.a asked to add to the document.
+                Compared frontend frameworks against the requirements and recommended Next.js, which was then approved by Pathadon.a.
+                Suggested keeping the backend's own JWT authentication and having the Owner handle ban appeals, which were then approved by Pathadon.a.
+                Updated the password hashing algorithm to match the backend.
             \end{description}
 
         \section{Revision History}
@@ -318,6 +318,12 @@
                     1.01 & 2026-12-16 & Claude & Shortened the author name ``Claude (Anthropic)'' to ``Claude''. \\
                     \hline
                     1.02 & 2026-12-18 & Pathadon.a, Claude & Added ``Deleting chapters, novels and accounts'' to Data Requirement and \texttt{deleted\_at} to the \texttt{novel} table. \\
+                    \hline
+                    1.03 & 2026-12-24 & Pathadon.a, Claude & Set the frontend to Next.js in Constraints and removed the matching open question. \\
+                    \hline
+                    1.04 & 2026-12-24 & Pathadon.a, Claude & Closed the last two open questions: authentication is built into the Go backend with JWT, and the Owner handles ban appeals (CM-APPEAL-01). \\
+                    \hline
+                    1.05 & 2026-12-24 & Pathadon.a, Claude & Set the password hashing algorithm to bcrypt, matching the backend. \\
                     \hline
                 \end{tabular}
             \end{center}
