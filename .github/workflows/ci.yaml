@@ -1,6 +1,6 @@
 name: Build Check
 run-name: Build check for ${{ github.head_ref }} by ${{ github.actor }}
-on: [pull_request]
+on: [push]
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
       - name: Create placeholder env file
         run: touch backend/.env
       - name: Build the Docker images
-        run: docker compose build
+        run: docker compose -f compose.prod.yaml build
 
   test:
     runs-on: ubuntu-latest

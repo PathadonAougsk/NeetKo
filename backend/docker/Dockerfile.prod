@@ -1,0 +1,18 @@
+FROM golang:1.27-alpine AS build
+
+RUN apk add --no-cache gcc musl-dev
+ENV CGO_ENABLED=1
+
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -o /bin/server ./cmd/server
+
+FROM alpine
+RUN apk add --no-cache ca-certificates
+WORKDIR /app
+RUN mkdir -p database
+COPY --from=build /bin/server /bin/server
+EXPOSE 8080
+CMD ["/bin/server"]
