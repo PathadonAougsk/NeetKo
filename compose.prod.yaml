@@ -1,0 +1,29 @@
+services:
+  frontend:
+    image: ghcr.io/pathadonaougsk/neetko-frontend:deploy
+    build:
+      context: frontend
+      dockerfile: docker/Dockerfile.prod
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
+  backend:
+    image: ghcr.io/pathadonaougsk/neetko-backend:deploy
+    build:
+      context: backend
+      dockerfile: docker/Dockerfile.prod
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    env_file:
+      - backend/.env
+    volumes:
+      - db:/app/database
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  db:
