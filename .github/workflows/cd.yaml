@@ -52,3 +52,22 @@ jobs:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-${{ matrix.service }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+
+  deploy:
+    name: Deploy to server
+    needs: build-and-push-image
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Pull and restart containers
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.PORT }}
+          script: |
+            set -e
+            cd ~/neetko
+            docker compose -f compose.prod.yaml pull
+            docker compose -f compose.prod.yaml up -d --wait
