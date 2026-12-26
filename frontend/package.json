@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@tiptap/starter-kit": "^3.35.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
