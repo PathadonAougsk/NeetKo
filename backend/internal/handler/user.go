@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"neetneko/backend/internal/auth"
 	"neetneko/backend/internal/service"
 	"net/http"
@@ -86,7 +87,11 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.SetCookie(w, h.token.SessionCookie(token))
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(ResponseFileds{Id: &id}); err != nil {
+		log.Printf("encode register response: %v", err)
+	}
 }
 
 // Login handles POST /login. It expects email and password, and on success
