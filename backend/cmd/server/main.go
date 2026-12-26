@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/rs/cors"
 )
 
 func main() {
@@ -115,5 +116,13 @@ func main() {
 	mux.Handle("DELETE /tag/{id}", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Delete))))
 
 	mux.Handle("GET /health", healthHandler.HealthCheck())
-	log.Fatal(http.ListenAndServe(":8080", mux))
+
+	c := cors.New(cors.Options{
+		AllowedOrigins:   []string{"http://localhost:3000"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+		AllowCredentials: true,
+		Debug:            true,
+	})
+
+	log.Fatal(http.ListenAndServe(":8080", c.Handler(mux)))
 }
