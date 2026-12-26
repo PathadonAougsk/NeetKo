@@ -1,13 +1,40 @@
 'use client'
 
 import Link from 'next/link'
-import type { SubmitEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import { useState, type SubmitEvent } from 'react'
+import { getMe } from '@/lib/me'
 
 export default function LoginPage() {
-  function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+  const router = useRouter()
+  const [error, setError] = useState('')
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
+    setError('')
     const { email, password } = Object.fromEntries(new FormData(e.currentTarget))
-    // TODO: fetch
+    try {
+      const response = await fetch("http://localhost:8080/login", {
+        credentials: "include",
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          "email": email,
+          "password": password
+        })
+      });
+
+      if (response.ok) {
+        const me = await getMe()
+        router.push(me ? `/${me.id}` : '/auth/login')
+      } else {
+        setError(await response.text())
+      }
+    } catch {
+      setError('Could not reach the server')
+    }
   }
 
   return (
@@ -22,6 +49,7 @@ export default function LoginPage() {
           Password
           <input name="password" type="password" autoComplete="current-password" required className="rounded border p-2" />
         </label>
+        {error && <p role="alert" className="text-red-600">{error}</p>}
         <button type="submit" className="cursor-pointer rounded border p-2">Login</button>
       </form>
       <p className="mt-4">

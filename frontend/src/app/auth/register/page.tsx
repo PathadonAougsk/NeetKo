@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type SubmitEvent } from 'react'
+import { getMe } from '@/lib/me'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -14,6 +15,7 @@ export default function RegisterPage() {
     const { username, email, password } = Object.fromEntries(new FormData(e.currentTarget))
     try {
       const response = await fetch("http://localhost:8080/register", {
+        credentials: "include",
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -22,11 +24,14 @@ export default function RegisterPage() {
           "email": email,
           "username": username,
           "password": password
-        })
-      });
+        },
+        )
+      },
+      );
 
       if (response.ok) {
-        router.push('/')
+        const me = await getMe()
+        router.push(me ? `/${me.id}` : '/auth/login')
       } else {
         setError(await response.text())
       }
