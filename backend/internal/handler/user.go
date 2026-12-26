@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"neetneko/backend/internal/auth"
 	"neetneko/backend/internal/service"
 	"net/http"
@@ -32,6 +33,7 @@ type AcceptableFields struct {
 }
 
 type ResponseMe struct {
+	Id       *string `json:"id"`
 	Username *string `json:"username"`
 	Email    *string `json:"email"`
 	Avatar   *string `json:"avatar"`
@@ -78,12 +80,17 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	token, err := h.token.Generate(id)
+	if err != nil {
+		http.Error(w, "Failed to create token", http.StatusInternalServerError)
+		return
+	}
+
+	http.SetCookie(w, h.token.SessionCookie(token))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-
 	if err := json.NewEncoder(w).Encode(ResponseFileds{Id: &id}); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
-		return
+		log.Printf("encode register response: %v", err)
 	}
 }
 
@@ -160,7 +167,7 @@ func (h *UserHandler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := &ResponseMe{&u.Username, &u.Email, &u.AvatarURL, &u.Bio, (*string)(&u.Role)}
+	user := &ResponseMe{&uuid, &u.Username, &u.Email, &u.AvatarURL, &u.Bio, (*string)(&u.Role)}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
