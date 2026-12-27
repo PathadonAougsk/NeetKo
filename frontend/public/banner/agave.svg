@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="65" height="40" viewBox="0 0 65 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Agave" clip-path="url(#clip0_0_16)">
+<path id="Vector" d="M30 0H35V5H30V0ZM5 5H10V10H5V5ZM30 5H35V10H30V5ZM55 5H60V10H55V5ZM5 10H15V15H5V10ZM25 10H40V15H25V10ZM50 10H60V15H50V10ZM10 15H20V20H10V15ZM25 15H40V20H25V15ZM45 15H55V20H45V15ZM0 20H5V25H0V20ZM15 20H50V25H15V20ZM60 20H65V25H60V20ZM0 25H10V30H0V25ZM20 25H45V30H20V25ZM55 25H65V30H55V25ZM5 30H60V35H5V30ZM15 35H50V40H15V35Z" fill="#757575"/>
+</g>
+<defs>
+<clipPath id="clip0_0_16">
+<rect width="65" height="40" fill="white"/>
+</clipPath>
+</defs>
+</svg>
