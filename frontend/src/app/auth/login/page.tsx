@@ -3,11 +3,16 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type SubmitEvent } from 'react'
+import AuthCard from '@/components/auth/auth-card'
+import AuthField from '@/components/auth/auth-field'
 import { getMe } from '@/lib/me'
+
+const WRONG_CREDENTIALS = 'That email or password isn’t right.'
 
 export default function LoginPage() {
   const router = useRouter()
   const [error, setError] = useState('')
+  const wrongCredentials = error === WRONG_CREDENTIALS
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -28,7 +33,9 @@ export default function LoginPage() {
 
       if (response.ok) {
         const me = await getMe()
-        router.push(me ? `/${me.id}` : '/auth/login')
+        router.push(me ? `/` : '/auth/login')
+      } else if (response.status === 401) {
+        setError(WRONG_CREDENTIALS)
       } else {
         setError(await response.text())
       }
@@ -38,23 +45,40 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-sm p-8">
-      <h1 className="mb-4 text-2xl font-bold">Login</h1>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          Email
-          <input name="email" type="email" autoComplete="email" required className="rounded border p-2" />
-        </label>
-        <label className="flex flex-col gap-1">
-          Password
-          <input name="password" type="password" autoComplete="current-password" required className="rounded border p-2" />
-        </label>
-        {error && <p role="alert" className="text-red-600">{error}</p>}
-        <button type="submit" className="cursor-pointer rounded border p-2">Login</button>
-      </form>
-      <p className="mt-4">
-        No account? <Link href="/auth/register" className="underline">Register</Link>
-      </p>
-    </main>
+    <AuthCard
+      title="Log in"
+      subtitle="Welcome back."
+      error={error}
+      submitLabel="Log in"
+      onSubmit={handleSubmit}
+      footer={
+        <p className="flex justify-center gap-1.5 text-[18px] leading-[23px] text-[#555]">
+          New to NeetKo?
+          <Link href="/auth/register" className="font-semibold text-[#5e5757]">Sign up</Link>
+        </p>
+      }
+    >
+      <AuthField
+        name="email"
+        label="Email"
+        type="text"
+        autoComplete="username"
+        autoCapitalize="none"
+        required
+        invalid={wrongCredentials}
+        placeholder="you@example.com"
+      />
+      <AuthField
+        name="password"
+        label="Password"
+        type="password"
+        autoComplete="current-password"
+        required
+        invalid={wrongCredentials}
+        placeholder="Your password"
+        // TODO: link to the password reset page once it exists
+        labelAside={<a>Forgot password?</a>}
+      />
+    </AuthCard>
   )
 }

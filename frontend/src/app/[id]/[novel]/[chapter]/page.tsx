@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import TextEditor from '@/components/editor/editor'
+import TextEditor from '@/components/editor/text-editor'
 
 type Params = Promise<{ id: string; novel: string; chapter: string }>
 

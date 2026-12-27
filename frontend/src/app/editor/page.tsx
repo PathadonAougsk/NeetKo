@@ -1,7 +1,7 @@
-import TextEditor from '@/components/editor/editor'
+import TextEditor from '@/components/editor/text-editor'
 import { Suspense } from 'react'
 
-export default function Home() {
+export default function EditorPage() {
   return (
     <Suspense>
       <TextEditor></TextEditor>

@@ -19,7 +19,7 @@ const sprites = [
 
 const percent = (value: number, total: number) => `${(value / total) * 100}%`;
 
-export default function Banner() {
+export default function HeroBanner() {
   return (
     <section className={`${sourceSerif.className} @container mx-auto w-full max-w-[1358px]`}>
       <div className="relative">

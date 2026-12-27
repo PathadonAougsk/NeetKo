@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { EditorState } from "./editorstate";
+import { selectMenuBarState } from "./menubar-state";
 
 type MenuButtonProps = {
   label: string
@@ -41,7 +41,7 @@ const Icon = ({ d }: { d: string }) => (
 )
 
 export const MenuBar = ({ editor }: { editor: Editor }) => {
-  const state = useEditorState({ editor, selector: EditorState })
+  const state = useEditorState({ editor, selector: selectMenuBarState })
 
   const setTextStyle = (level: number) => {
     const chain = editor.chain().focus()

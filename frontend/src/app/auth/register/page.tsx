@@ -3,11 +3,15 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type SubmitEvent } from 'react'
+import AuthCard from '@/components/auth/auth-card'
+import AuthField from '@/components/auth/auth-field'
 import { getMe } from '@/lib/me'
 
 export default function RegisterPage() {
   const router = useRouter()
   const [error, setError] = useState('')
+  const usernameTaken = /username/i.test(error)
+  const emailTaken = /email/i.test(error)
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -41,27 +45,54 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-sm p-8">
-      <h1 className="mb-4 text-2xl font-bold">Register</h1>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          Username
-          <input name="username" autoComplete="username" required className="rounded border p-2" />
-        </label>
-        <label className="flex flex-col gap-1">
-          Email
-          <input name="email" type="email" autoComplete="email" required className="rounded border p-2" />
-        </label>
-        <label className="flex flex-col gap-1">
-          Password
-          <input name="password" type="password" autoComplete="new-password" required className="rounded border p-2" />
-        </label>
-        {error && <p role="alert" className="text-red-600">{error}</p>}
-        <button type="submit" className="cursor-pointer rounded border p-2">Register</button>
-      </form>
-      <p className="mt-4">
-        Have an account? <Link href="/auth/login" className="underline">Login</Link>
-      </p>
-    </main>
+    <AuthCard
+      title="Sign up"
+      subtitle="Well.. Well.. look who we got here."
+      error={error}
+      submitLabel="Create account"
+      onSubmit={handleSubmit}
+      dense
+      footer={
+        <>
+          <p className="text-center text-[16px] leading-6 text-[#6b6b6b]">
+            By signing up, you agree to the Terms and Privacy Policy.
+          </p>
+          <p className="flex flex-wrap justify-center gap-x-1.5 text-[18px] leading-[23px] text-[#555]">
+            Already have an account?
+            <Link href="/auth/login" className="font-semibold text-[#5e5757]">Log in</Link>
+          </p>
+        </>
+      }
+    >
+      <AuthField
+        name="username"
+        label="Username"
+        type="text"
+        autoComplete="username"
+        autoCapitalize="none"
+        required
+        invalid={usernameTaken}
+        placeholder="Pick a username"
+      />
+      <AuthField
+        name="email"
+        label="Email"
+        type="email"
+        autoComplete="email"
+        required
+        invalid={emailTaken}
+        placeholder="you@example.com"
+      />
+      <AuthField
+        name="password"
+        label="Password"
+        type="password"
+        autoComplete="new-password"
+        required
+        minLength={8}
+        placeholder="Make a password"
+        hint="At least 8 characters"
+      />
+    </AuthCard>
   )
 }

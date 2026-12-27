@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { sourceSerif } from "@/lib/fonts";
 
-export default function NovelRow({ title, chapters, description }: {
+export default function NovelListItem({ title, chapters, description }: {
   title: string, chapters: string, description : string}) {
   return (<div className={`${sourceSerif.className} flex w-full max-w-[663px] flex-row items-start gap-5`}>
      <Image src={"/Cover.png"} width={96} height={150} alt="Cover.png" className="h-[150px] w-[96px] shrink-0 object-cover"></Image>

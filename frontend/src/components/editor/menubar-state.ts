@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { EditorStateSnapshot } from "@tiptap/react";
 
-export function EditorState({ editor }: EditorStateSnapshot<Editor>) {
+export function selectMenuBarState({ editor }: EditorStateSnapshot<Editor>) {
   const can = editor.can()
   return {
     canUndo: can.undo(),
@@ -20,4 +20,4 @@ export function EditorState({ editor }: EditorStateSnapshot<Editor>) {
   }
 }
 
-export type MenuBarState = ReturnType<typeof EditorState>
+export type MenuBarState = ReturnType<typeof selectMenuBarState>

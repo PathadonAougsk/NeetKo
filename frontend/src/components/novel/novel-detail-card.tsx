@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { sourceSerif } from "@/lib/fonts";
 
-export default function NovelSide({ title, chapters, description }: {
+export default function NovelDetailCard({ title, chapters, description }: {
   title: string, chapters: string, description : string}) {
   return (<div className={`${sourceSerif.className} flex w-full max-w-[443px] flex-row items-start gap-5`}>
      <Image src={"/Cover.png"} width={220} height={344} alt="Cover.png" className="h-[344px] w-[220px] shrink-0 object-cover"></Image>
