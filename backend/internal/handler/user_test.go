@@ -88,6 +88,9 @@ func run(m *testing.M) int {
 	mux.Handle("DELETE /novel/{id}/progress", tokens.Middleware(http.HandlerFunc(rp.Delete)))
 	mux.Handle("GET /me/progress", tokens.Middleware(http.HandlerFunc(rp.GetMine)))
 
+	nv := handler.NewNovelHandler(service.NewNovelService(novelRepo), tokens)
+	mux.Handle("GET /me/novel", tokens.Middleware(http.HandlerFunc(nv.GetByUUID)))
+
 	return m.Run()
 }
 

@@ -285,6 +285,27 @@ func (r *NovelRepository) GetByTitle(ctx context.Context, query string, limit in
 	return scanNovels(rows)
 }
 
+// GetByAuthor returns every novel by the user with ID authorID, most recently
+// updated first. Hidden novels are included, so only show the result to the
+// author. Novels marked for deletion are left out. It returns an empty slice,
+// not an error, if there are none.
+func (r *NovelRepository) GetByAuthor(ctx context.Context, authorID string) ([]model.Novel, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, author, title, description, cover_url, review_status,
+		       hidden, publish_at, created_at, updated_at, deleted_at
+		FROM novel
+		WHERE author = ?
+		  AND deleted_at IS NULL
+		ORDER BY updated_at DESC;
+	`, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanNovels(rows)
+}
+
 // GetByTag returns up to limit novels that have every tag in tagIDs, newest
 // first. Duplicate IDs in tagIDs are ignored. Novels marked for deletion and
 // hidden novels are left out. It returns an empty slice, not an error, if

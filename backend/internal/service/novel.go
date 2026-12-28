@@ -92,6 +92,11 @@ func (s *NovelService) GetByTitle(ctx context.Context, title string) ([]model.No
 	return s.novel.GetByTitle(ctx, title, searchLimit)
 }
 
+// GetByUUID returns every novel written by the user with ID authorID.
+func (s *NovelService) GetByUUID(ctx context.Context, authorID string) ([]model.Novel, error) {
+	return s.novel.GetByAuthor(ctx, authorID)
+}
+
 var ErrNoTags = errors.New("Please choose at least one tag!")
 
 // GetByTag returns the novels that have every tag in tagIDs.

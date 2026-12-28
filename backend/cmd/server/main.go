@@ -75,7 +75,7 @@ func main() {
 	chapterReviewService := service.NewChapterReviewService(chapterReviews, chapters, novels)
 	readingProgressService := service.NewReadingProgressService(readingProgress, chapters)
 
-	tokens := auth.NewTokenManager(secret, 10*time.Minute)
+	tokens := auth.NewTokenManager(secret, 1*time.Hour)
 	mod := auth.RequireRole(users, "community_manager")
 	moderator := auth.RequireRole(users, "moderator")
 
@@ -110,6 +110,7 @@ func main() {
 	mux.Handle("PUT /novel/{id}/progress", tokens.Middleware(http.HandlerFunc(readingProgressHandler.Save)))
 	mux.Handle("DELETE /novel/{id}/progress", tokens.Middleware(http.HandlerFunc(readingProgressHandler.Delete)))
 	mux.Handle("GET /me/progress", tokens.Middleware(http.HandlerFunc(readingProgressHandler.GetMine)))
+	mux.Handle("GET /me/novel", tokens.Middleware(http.HandlerFunc(novelHandler.GetByUUID)))
 	mux.Handle("GET /tag", tokens.Middleware(http.HandlerFunc(tagHandler.GetAll)))
 	mux.Handle("POST /tag", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Insert))))
 	mux.Handle("PATCH /tag/{id}", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Edit))))
