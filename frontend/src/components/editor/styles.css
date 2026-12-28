@@ -75,7 +75,7 @@
 }
 
 /* Page */
-.tiptap {
+.editor .tiptap {
   max-width: var(--page-width);
   min-height: 1056px;
   margin: 1rem auto 0;
@@ -88,50 +88,50 @@
   line-height: 1.38;
 }
 
-.tiptap:focus {
+.editor .tiptap:focus {
   outline: none;
 }
 
-.tiptap h1 {
+.editor .tiptap h1 {
   margin: 20pt 0 6pt;
   font-size: 20pt;
 }
 
-.tiptap h2 {
+.editor .tiptap h2 {
   margin: 18pt 0 6pt;
   font-size: 16pt;
 }
 
-.tiptap h3 {
+.editor .tiptap h3 {
   margin: 16pt 0 4pt;
   color: #434343;
   font-size: 14pt;
 }
 
-.tiptap > :first-child {
+.editor .tiptap > :first-child {
   margin-top: 0;
 }
 
-.tiptap ul,
-.tiptap ol {
+.editor .tiptap ul,
+.editor .tiptap ol {
   padding-inline-start: 36pt;
 }
 
-.tiptap ul {
+.editor .tiptap ul {
   list-style: disc;
 }
 
-.tiptap ol {
+.editor .tiptap ol {
   list-style: decimal;
 }
 
-.tiptap a {
+.editor .tiptap a {
   color: #1155cc;
   text-decoration: underline;
 }
 
 @media (max-width: 640px) {
-  .tiptap {
+  .editor .tiptap {
     padding: 1.5rem;
   }
 }
