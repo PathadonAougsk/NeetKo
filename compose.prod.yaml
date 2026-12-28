@@ -6,6 +6,8 @@ services:
       dockerfile: docker/Dockerfile.prod
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      BACKEND_URL: http://localhost:8080
     restart: unless-stopped
   backend:
     image: ghcr.io/pathadonaougsk/neetko-backend:deploy

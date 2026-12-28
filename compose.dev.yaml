@@ -5,11 +5,17 @@ services:
       dockerfile: docker/Dockerfile.dev
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      BACKEND_URL: http://backend:8080
     develop:
       watch:
         - action: sync
           path: ./frontend/src/
           target: /app/src/
+          initial_sync: true
+        - action: sync
+          path: ./frontend/public/
+          target: /app/public
           initial_sync: true
         - action: rebuild
           path: ./frontend/bun.lock
