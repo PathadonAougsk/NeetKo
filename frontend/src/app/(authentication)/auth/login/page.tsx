@@ -9,6 +9,16 @@ import { getMe } from '@/lib/me'
 
 const WRONG_CREDENTIALS = 'That email or password isn’t right.'
 
+// nextPage returns the page to open after login, taken from ?next=. Anything
+// that would leave this site is ignored, so a login link can't redirect elsewhere.
+function nextPage(): string {
+  const { origin, search } = window.location
+  const next = new URLSearchParams(search).get('next')
+  if (!next || !URL.canParse(next, origin)) return '/'
+  const url = new URL(next, origin)
+  return url.origin === origin ? url.href : '/'
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const [error, setError] = useState('')
@@ -19,7 +29,7 @@ export default function LoginPage() {
     setError('')
     const { email, password } = Object.fromEntries(new FormData(e.currentTarget))
     try {
-      const response = await fetch("http://localhost:8080/login", {
+      const response = await fetch("/api/login", {
         credentials: "include",
         method: "POST",
         headers: {
@@ -33,7 +43,7 @@ export default function LoginPage() {
 
       if (response.ok) {
         const me = await getMe()
-        router.push(me ? `/` : '/auth/login')
+        router.push(me ? nextPage() : '/auth/login')
       } else if (response.status === 401) {
         setError(WRONG_CREDENTIALS)
       } else {

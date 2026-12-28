@@ -18,7 +18,7 @@ export default function RegisterPage() {
     setError('')
     const { username, email, password } = Object.fromEntries(new FormData(e.currentTarget))
     try {
-      const response = await fetch("http://localhost:8080/register", {
+      const response = await fetch("/api/register", {
         credentials: "include",
         method: "POST",
         headers: {
@@ -35,7 +35,7 @@ export default function RegisterPage() {
 
       if (response.ok) {
         const me = await getMe()
-        router.push(me ? `/${me.id}` : '/auth/login')
+        router.push(me ? `/author/${me.id}` : '/auth/login')
       } else {
         setError(await response.text())
       }

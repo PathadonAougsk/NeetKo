@@ -1,3 +1,5 @@
+import { AuthorNovel } from "@/components/author/author-novel-row"
+
 export type Me = {
   id: string
   username: string
@@ -7,11 +9,16 @@ export type Me = {
   role: string
 }
 
-// getMe returns the logged-in user, or null if nobody is logged in.
-// Call it from client components only: the browser sends the session cookie.
 export async function getMe(): Promise<Me | null> {
-  const response = await fetch('http://localhost:8080/me', { credentials: 'include' })
+  const response = await fetch("/api/me", { credentials: 'include' })
   if (response.status === 401) return null
   if (!response.ok) throw new Error('Could not load user')
   return response.json()
+}
+
+export async function getMyNovels(): Promise<AuthorNovel[] | null>{
+  const response = await fetch("/api/me/novel", { credentials: 'include' })
+   if (response.status === 401) return null
+   if (!response.ok) throw new Error('Could not load user')
+   return response.json()
 }
