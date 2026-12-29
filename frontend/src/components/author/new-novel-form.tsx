@@ -1,13 +1,14 @@
 "use client"
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import AuthField from "@/components/auth/auth-field";
 import CoverUpload from "@/components/author/cover-upload";
 import TagPicker from "@/components/author/tag-picker";
 import { sourceSerif } from "@/lib/fonts";
 import { saveNovel, type Tag } from "@/lib/novel";
+import Link from "next/link";
 
 const MAX_DESCRIPTION = 1000;
 const statuses = ["Ongoing", "Completed", "Hiatus"];
@@ -29,6 +30,10 @@ export default function NewNovelForm() {
   const [novelId, setNovelId] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string, isError: boolean } | null>(null);
+
+
+  const pathname = usePathname();
+  const parent = pathname.replace(/\/[^/]+\/?$/, "") || "/";
 
   async function save(): Promise<boolean> {
     if (!title.trim()) {
@@ -64,9 +69,8 @@ export default function NewNovelForm() {
          <p className="text-[clamp(14px,1.25vw,18px)] leading-[normal] text-[#555]">Add a title and one chapter to submit.</p>
        </div>
        <div className="flex flex-wrap gap-4">
+         <Link href={parent} className={filledButton}>Cancel</Link>
          <button type="button" onClick={save} disabled={saving} className={outlineButton}>Save draft</button>
-         {/* TODO: enable once the novel has a title and a chapter */}
-         <button type="button" disabled className={filledButton}>Submit for review</button>
        </div>
        {message && (
          <p role={message.isError ? "alert" : "status"} className="w-full text-[18px] leading-[normal] text-[#5e5757]">{message.text}</p>
@@ -86,21 +90,6 @@ export default function NewNovelForm() {
            onChange={(e) => setTitle(e.target.value)}
          />
          <div className="flex flex-col gap-6 sm:flex-row">
-           <div className="flex shrink-0 flex-col gap-2 sm:w-[240px]">
-             <label htmlFor="status" className={label}>Status</label>
-             <div className="relative">
-               <select
-                 id="status"
-                 value={status}
-                 onChange={(e) => setStatus(e.target.value)}
-                 className={`h-14 w-full cursor-pointer appearance-none bg-[#f0efef] pr-11 pl-4 text-[20px] outline-[#5e5757] focus-visible:outline-2 ${status ? "text-black" : "text-[#6b6b6b]"}`}
-               >
-                 <option value="" disabled>Choose status</option>
-                 {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
-               </select>
-               <Image src="/chevron-down.svg" width={20} height={20} alt="" className="pointer-events-none absolute top-[18px] right-4"></Image>
-             </div>
-           </div>
            <TagPicker selected={tags} onChange={setTags}></TagPicker>
          </div>
          <div className="flex flex-1 flex-col gap-2">
@@ -122,20 +111,5 @@ export default function NewNovelForm() {
      </div>
 
      <hr className="w-full border-[#d9d9d9]" />
-
-     <section aria-labelledby="chapters-heading" className="flex w-full flex-col gap-6">
-       <h2 id="chapters-heading" className="font-sans text-[clamp(18px,1.7vw,24px)] leading-[normal] font-semibold text-[#767676]">Chapters</h2>
-       <div className="flex flex-col items-center gap-5 border border-dashed border-[#767676] px-4 py-12 text-center">
-         <Image src="/cat.svg" width={96} height={96} alt="" className="shrink-0"></Image>
-         <div className="flex flex-col gap-1">
-           <h3 className="text-[clamp(22px,2vw,28px)] leading-[normal] font-semibold text-black">No chapters yet</h3>
-           <p className="text-[clamp(16px,1.4vw,20px)] leading-[normal] text-[#555]">Write your first one. You can keep it as a draft until it’s ready.</p>
-         </div>
-         <button type="button" onClick={addChapter} disabled={saving} className={filledButton}>
-           <Image src="/plus-white.svg" width={20} height={20} alt="" className="shrink-0"></Image>
-           Add chapter
-         </button>
-       </div>
-     </section>
-  </div>)
+    </div>)
 }

@@ -75,7 +75,7 @@
 }
 
 /* Page */
-.editor .tiptap {
+.tiptap {
   max-width: var(--page-width);
   min-height: 1056px;
   margin: 1rem auto 0;
@@ -88,50 +88,50 @@
   line-height: 1.38;
 }
 
-.editor .tiptap:focus {
+.tiptap:focus {
   outline: none;
 }
 
-.editor .tiptap h1 {
+.tiptap h1 {
   margin: 20pt 0 6pt;
   font-size: 20pt;
 }
 
-.editor .tiptap h2 {
+.tiptap h2 {
   margin: 18pt 0 6pt;
   font-size: 16pt;
 }
 
-.editor .tiptap h3 {
+.tiptap h3 {
   margin: 16pt 0 4pt;
   color: #434343;
   font-size: 14pt;
 }
 
-.editor .tiptap > :first-child {
+.tiptap > :first-child {
   margin-top: 0;
 }
 
-.editor .tiptap ul,
-.editor .tiptap ol {
+.tiptap ul,
+.tiptap ol {
   padding-inline-start: 36pt;
 }
 
-.editor .tiptap ul {
+.tiptap ul {
   list-style: disc;
 }
 
-.editor .tiptap ol {
+.tiptap ol {
   list-style: decimal;
 }
 
-.editor .tiptap a {
+.tiptap a {
   color: #1155cc;
   text-decoration: underline;
 }
 
 @media (max-width: 640px) {
-  .editor .tiptap {
+  .tiptap {
     padding: 1.5rem;
   }
 }

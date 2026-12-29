@@ -6,11 +6,9 @@ type AuthFieldProps = ComponentProps<'input'> & {
   label: string
   invalid?: boolean
   hint?: string
-  /** Shown at the right end of the label row. */
   labelAside?: ReactNode
 }
 
-/** A labelled input. With type="password" it also gets a show password button. */
 export default function AuthField({ name, label, invalid = false, hint, labelAside, type, ...inputProps }: AuthFieldProps) {
   const [showPassword, setShowPassword] = useState(false)
   const isPassword = type === 'password'
