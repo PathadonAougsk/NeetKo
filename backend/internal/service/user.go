@@ -94,3 +94,14 @@ func (s *UserService) Me(ctx context.Context, uuid string) (*model.User, error) 
 
 	return u, nil
 }
+
+// SetAvatar saves path, the avatar's place in the bucket, for the user with ID uuid.
+// It returns ErrUserNotExist if there is no such user.
+func (s *UserService) SetAvatar(ctx context.Context, uuid string, path string) error {
+	u, err := s.Me(ctx, uuid)
+	if err != nil {
+		return err
+	}
+
+	return s.users.Edit(ctx, u.Username, map[string]any{"AvatarURL": path})
+}

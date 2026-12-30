@@ -13,14 +13,16 @@ import (
 )
 
 type UserHandler struct {
-	services *service.UserService
-	token    *auth.TokenManager
+	services  *service.UserService
+	token     *auth.TokenManager
+	publicURL string
 }
 
 // NewUserHandler returns a UserHandler that uses users for account logic
-// and token to issue session cookies.
-func NewUserHandler(users *service.UserService, token *auth.TokenManager) *UserHandler {
-	return &UserHandler{services: users, token: token}
+// and token to issue session cookies. publicURL is the bucket's public address,
+// put in front of saved avatar paths.
+func NewUserHandler(users *service.UserService, token *auth.TokenManager, publicURL string) *UserHandler {
+	return &UserHandler{services: users, token: token, publicURL: publicURL}
 }
 
 type AcceptableFields struct {
@@ -167,7 +169,8 @@ func (h *UserHandler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := &ResponseMe{&uuid, &u.Username, &u.Email, &u.AvatarURL, &u.Bio, (*string)(&u.Role)}
+	avatar := avatarURL(h.publicURL, u.AvatarURL)
+	user := &ResponseMe{&uuid, &u.Username, &u.Email, &avatar, &u.Bio, (*string)(&u.Role)}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

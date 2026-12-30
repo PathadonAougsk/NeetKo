@@ -69,8 +69,32 @@ func (s *NovelService) Edit(ctx context.Context, userID, novelID string, changes
 	return id, nil
 }
 
+func (s *NovelService) CheckAuthor(ctx context.Context, userID, novelID string) error {
+	novel, err := s.novel.GetById(ctx, novelID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNovelNotExist
+	case err != nil:
+		return err
+	case novel.AuthorID != userID:
+		return ErrDontHavePermission
+	}
+
+	return nil
+}
+
+func (s *NovelService) SetCover(ctx context.Context, userID, novelID, path string) error {
+	_, err := s.Edit(ctx, userID, novelID, map[string]any{"CoverURL": path})
+	return err
+}
+
 func (s *NovelService) Insert(ctx context.Context, authorID string, title string, description string, coverURL *string) (*string, error) {
-	id, err := s.novel.Insert(ctx, authorID, title, description, *coverURL)
+	cover := ""
+	if coverURL != nil {
+		cover = *coverURL
+	}
+
+	id, err := s.novel.Insert(ctx, authorID, title, description, cover)
 	switch {
 	case errors.Is(err, sqlite3.ErrConstraintUnique):
 		return nil, ErrDuplicateTitle

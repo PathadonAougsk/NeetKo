@@ -5,6 +5,12 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   agentRules: false,
+  images: {
+    // The R2 bucket's public address, the same as R2_PUBLIC_URL in the backend.
+    remotePatterns: [
+      { protocol: "https", hostname: "pub-64f7585b5e4d4a5fac3afe9741e703fb.r2.dev" },
+    ],
+  },
   experimental: {
     agentUpgrade: false,
   },

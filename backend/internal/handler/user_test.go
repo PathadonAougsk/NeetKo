@@ -60,7 +60,7 @@ func run(m *testing.M) int {
 	}
 
 	tokens = auth.NewTokenManager("test-secret", 10*time.Minute)
-	h := handler.NewUserHandler(service.NewUserService(users), tokens)
+	h := handler.NewUserHandler(service.NewUserService(users), tokens, "https://img.example.com")
 
 	mux = http.NewServeMux()
 	mux.HandleFunc("POST /register", h.Register)
@@ -88,8 +88,9 @@ func run(m *testing.M) int {
 	mux.Handle("DELETE /novel/{id}/progress", tokens.Middleware(http.HandlerFunc(rp.Delete)))
 	mux.Handle("GET /me/progress", tokens.Middleware(http.HandlerFunc(rp.GetMine)))
 
-	nv := handler.NewNovelHandler(service.NewNovelService(novelRepo), tokens)
+	nv := handler.NewNovelHandler(service.NewNovelService(novelRepo), tokens, "https://img.example.com")
 	mux.Handle("GET /me/novel", tokens.Middleware(http.HandlerFunc(nv.GetByUUID)))
+	mux.Handle("POST /novel", tokens.Middleware(http.HandlerFunc(nv.Insert)))
 
 	return m.Run()
 }

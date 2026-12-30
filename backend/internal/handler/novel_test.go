@@ -69,3 +69,32 @@ func TestMyNovels(t *testing.T) {
 		}
 	}
 }
+
+func TestInsertNovelCover(t *testing.T) {
+	author, _ := registerAs(t, "InsertCoverAuthor")
+	tests := []struct {
+		name, body, cover string
+	}{
+		{"no cover", `{"title":"Insert No Cover","description":"d"}`, ""},
+		{"null cover", `{"title":"Insert Null Cover","description":"d","cover_url":null}`, ""},
+		{"with cover", `{"title":"Insert With Cover","description":"d","cover_url":"https://a.example.com/c.png"}`, "https://a.example.com/c.png"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := do("POST", "/novel", tt.body, author)
+			var resp struct {
+				ID string `json:"id"`
+			}
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil || rec.Code != http.StatusCreated {
+				t.Fatalf("code = %d, want 201 (err %v)", rec.Code, err)
+			}
+			n, err := novelRepo.GetById(context.Background(), resp.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n.CoverURL != tt.cover {
+				t.Errorf("cover = %q, want %q", n.CoverURL, tt.cover)
+			}
+		})
+	}
+}

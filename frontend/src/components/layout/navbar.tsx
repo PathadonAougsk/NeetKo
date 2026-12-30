@@ -42,7 +42,7 @@ export default function NavBar() {
         </Link>
         <Link href="/" className={navItem}>Home</Link>
         <a className={navItem}>Series</a>
-        {Me && <Link href={`/author/${Me.id}`} className={navItem}>Write</Link>}
+        {Me && <Link href={`/Author/${Me.username}`} className={navItem}>Write</Link>}
       </nav>
       <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto 2xl:gap-5">
         <label className="flex h-10 w-full min-w-0 items-center gap-2 bg-[#f0efef] px-3 sm:w-60 2xl:h-14 2xl:w-[340px] 2xl:gap-3 2xl:px-[18px] focus-within:outline-2 focus-within:outline-[#5e5757]">

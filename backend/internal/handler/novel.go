@@ -12,8 +12,9 @@ import (
 )
 
 type NovelHandler struct {
-	services *service.NovelService
-	token    *auth.TokenManager
+	services  *service.NovelService
+	token     *auth.TokenManager
+	publicURL string
 }
 
 type InsertNovelFields struct {
@@ -62,8 +63,8 @@ type novelResponse struct {
 	Id string `json:"id"`
 }
 
-func NewNovelHandler(novel *service.NovelService, token *auth.TokenManager) *NovelHandler {
-	return &NovelHandler{novel, token}
+func NewNovelHandler(novel *service.NovelService, token *auth.TokenManager, publicURL string) *NovelHandler {
+	return &NovelHandler{novel, token, publicURL}
 }
 
 func (n *NovelHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -177,13 +178,13 @@ type novelSearchItem struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-func newNovelSearchItem(novel model.Novel) novelSearchItem {
+func (n *NovelHandler) newNovelSearchItem(novel model.Novel) novelSearchItem {
 	return novelSearchItem{
 		Id:          novel.ID,
 		AuthorId:    novel.AuthorID,
 		Title:       novel.Title,
 		Description: novel.Description,
-		CoverURL:    novel.CoverURL,
+		CoverURL:    coverURL(n.publicURL, novel.CoverURL),
 		CreatedAt:   novel.CreatedAt,
 	}
 }
@@ -201,7 +202,7 @@ func (n *NovelHandler) GetByTitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeNovelList(w, novels)
+	n.writeNovelList(w, novels)
 }
 
 // GetByTag handles GET /novel/by-tag?tag=1&tag=2, listing the novels that
@@ -228,7 +229,7 @@ func (n *NovelHandler) GetByTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeNovelList(w, novels)
+	n.writeNovelList(w, novels)
 }
 
 // myNovelItem is a novel as its own author sees it: the public fields plus
@@ -279,7 +280,7 @@ func (n *NovelHandler) GetByUUID(w http.ResponseWriter, r *http.Request) {
 	items := make([]myNovelItem, 0, len(novels))
 	for _, novel := range novels {
 		items = append(items, myNovelItem{
-			novelSearchItem: newNovelSearchItem(novel),
+			novelSearchItem: n.newNovelSearchItem(novel),
 			Status:          novelStatusLabel(novel.ReviewStatus),
 			Details:         novelDetails(novel),
 		})
@@ -293,10 +294,10 @@ func (n *NovelHandler) GetByUUID(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeNovelList writes novels as a JSON list of novelSearchItem.
-func writeNovelList(w http.ResponseWriter, novels []model.Novel) {
+func (n *NovelHandler) writeNovelList(w http.ResponseWriter, novels []model.Novel) {
 	items := make([]novelSearchItem, 0, len(novels))
 	for _, novel := range novels {
-		items = append(items, newNovelSearchItem(novel))
+		items = append(items, n.newNovelSearchItem(novel))
 	}
 
 	w.Header().Set("Content-Type", "application/json")

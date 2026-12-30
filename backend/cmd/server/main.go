@@ -9,8 +9,10 @@ import (
 	"neetneko/backend/internal/handler"
 	"neetneko/backend/internal/repository"
 	"neetneko/backend/internal/service"
+	"neetneko/backend/internal/storage"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -79,8 +81,11 @@ func main() {
 	mod := auth.RequireRole(users, "community_manager")
 	moderator := auth.RequireRole(users, "moderator")
 
-	userHandler := handler.NewUserHandler(userService, tokens)
-	novelHandler := handler.NewNovelHandler(novelService, tokens)
+	// The public address of the R2 bucket, e.g. https://pub-xxxx.r2.dev
+	publicURL := strings.TrimSuffix(os.Getenv("R2_PUBLIC_URL"), "/")
+
+	userHandler := handler.NewUserHandler(userService, tokens, publicURL)
+	novelHandler := handler.NewNovelHandler(novelService, tokens, publicURL)
 	tagHandler := handler.NewTagHandler(tagService, tokens)
 	chapterHandler := handler.NewChapterHandler(chapterService)
 	chapterReviewHandler := handler.NewChapterReviewHandler(chapterReviewService)
@@ -115,6 +120,25 @@ func main() {
 	mux.Handle("POST /tag", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Insert))))
 	mux.Handle("PATCH /tag/{id}", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Edit))))
 	mux.Handle("DELETE /tag/{id}", tokens.Middleware(mod(http.HandlerFunc(tagHandler.Delete))))
+
+	// Avatars and covers need R2. Without its settings the rest of the server still runs.
+	bucket, accountID := os.Getenv("BUCKET_NAME"), os.Getenv("ACCOUNT_ID")
+	keyID, keySecret := os.Getenv("ACCESS_KEY_ID"), os.Getenv("ACCESS_KEY_SECRET")
+	if bucket == "" || accountID == "" || keyID == "" || keySecret == "" || publicURL == "" {
+		log.Print("avatar and cover uploads are off: set BUCKET_NAME, ACCOUNT_ID, ACCESS_KEY_ID, ACCESS_KEY_SECRET and R2_PUBLIC_URL")
+	} else {
+		r2, err := storage.NewR2Storage(ctx, bucket, accountID, keyID, keySecret)
+		if err != nil {
+			log.Fatalf("set up R2: %v", err)
+		}
+		avatarHandler := handler.NewAvatarHandler(r2, userService, publicURL)
+		mux.Handle("POST /me/avatar/presign", tokens.Middleware(http.HandlerFunc(avatarHandler.GeneratePresignURL)))
+		mux.Handle("PUT /me/avatar", tokens.Middleware(http.HandlerFunc(avatarHandler.Save)))
+
+		coverHandler := handler.NewCoverHandler(r2, novelService, publicURL)
+		mux.Handle("POST /novel/{id}/cover/presign", tokens.Middleware(http.HandlerFunc(coverHandler.GeneratePresignURL)))
+		mux.Handle("PUT /novel/{id}/cover", tokens.Middleware(http.HandlerFunc(coverHandler.Save)))
+	}
 
 	mux.Handle("GET /health", healthHandler.HealthCheck())
 
