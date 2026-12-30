@@ -38,7 +38,7 @@ func (r *NovelRepository) CreateTable(ctx context.Context) error {
 			title text UNIQUE,
 			description text,
 			cover_url text,
-			review_status text NOT NULL CHECK(review_status IN ('pending', 'approved', 'rejected')) DEFAULT 'pending',
+			review_status text NOT NULL CHECK(review_status IN ('draft', 'pending', 'approved', 'rejected')) DEFAULT 'draft',
 			hidden integer NOT NULL DEFAULT 0,
 			publish_at datetime,
 			created_at datetime NOT NULL,
@@ -53,11 +53,49 @@ func (r *NovelRepository) CreateTable(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// Insert creates a new novel by the user with ID authorID and returns the
-// new novel's ID. description and coverURL may be empty strings.
+// ErrNoSuchTag means a novel was given a tag that is not in the tag table.
+var ErrNoSuchTag = errors.New("no such tag")
+
+// setTags replaces the tags on the novel with ID novelID with tagIDs.
+// Duplicate IDs are ignored. It returns ErrNoSuchTag if a tag does not exist.
+func setTags(ctx context.Context, tx *sql.Tx, novelID string, tagIDs []int64) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM novel_tag WHERE novel = ?;", novelID); err != nil {
+		return err
+	}
+
+	seen := make(map[int64]bool, len(tagIDs))
+	for _, tagID := range tagIDs {
+		if seen[tagID] {
+			continue
+		}
+		seen[tagID] = true
+
+		// Selecting from tag inserts nothing if the tag does not exist.
+		result, err := tx.ExecContext(ctx,
+			"INSERT INTO novel_tag (novel, tag) SELECT ?, id FROM tag WHERE id = ?;",
+			novelID, tagID,
+		)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNoSuchTag
+		}
+	}
+	return nil
+}
+
+// Insert creates a new novel by the user with ID authorID, with the tags in
+// tagIDs, and returns the new novel's ID. description and coverURL may be empty
+// strings.
 // It assumes the caller has checked that authorID and title are not empty.
-// It fails if the title is already taken or the author does not exist.
-func (r *NovelRepository) Insert(ctx context.Context, authorID string, title string, description string, coverURL string) (string, error) {
+// It fails if the title is already taken or the author does not exist, and
+// returns ErrNoSuchTag if a tag does not exist.
+func (r *NovelRepository) Insert(ctx context.Context, authorID string, title string, description string, coverURL string, tagIDs ...int64) (string, error) {
 	m := model.NewNovel(authorID, title, description, coverURL)
 
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -79,6 +117,12 @@ func (r *NovelRepository) Insert(ctx context.Context, authorID string, title str
 	)
 	if err != nil {
 		return "", err
+	}
+
+	if len(tagIDs) > 0 {
+		if err := setTags(ctx, tx, m.ID, tagIDs); err != nil {
+			return "", err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -139,15 +183,22 @@ var novelColumns = map[string]string{
 //
 //	r.Edit(ctx, id, map[string]any{"Title": "New title", "Hidden": true})
 //
+// "TagIDs" is also accepted: a []int64 that replaces all of the novel's tags.
+//
 // updated_at is set to now. It returns sql.ErrNoRows if there is no novel
-// with that ID.
+// with that ID, and ErrNoSuchTag if a tag does not exist.
 func (r *NovelRepository) Edit(ctx context.Context, novelID string, changes map[string]any) (*string, error) {
 	if len(changes) == 0 {
 		return nil, errors.New("no fields to update")
 	}
 
+	tagIDs, hasTags := changes["TagIDs"].([]int64)
+
 	fields := make([]string, 0, len(changes))
 	for field := range changes {
+		if field == "TagIDs" && hasTags {
+			continue // stored in novel_tag, not in a novel column
+		}
 		if _, ok := novelColumns[field]; !ok {
 			return nil, fmt.Errorf("field %q cannot be changed", field)
 		}
@@ -187,6 +238,12 @@ func (r *NovelRepository) Edit(ctx context.Context, novelID string, changes map[
 	}
 	if n == 0 {
 		return nil, sql.ErrNoRows
+	}
+
+	if hasTags {
+		if err := setTags(ctx, tx, novelID, tagIDs); err != nil {
+			return nil, err
+		}
 	}
 
 	err = tx.Commit()
@@ -263,9 +320,9 @@ func (r *NovelRepository) ScheduleDeletion(ctx context.Context, novelID string) 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // GetByTitle returns up to limit novels whose title contains query,
-// ignoring case for ASCII letters, newest first. Novels marked for deletion
-// and hidden novels are left out. It returns an empty slice, not an error,
-// if nothing matches.
+// ignoring case for ASCII letters, newest first. Only approved novels are
+// returned, and novels marked for deletion and hidden novels are left out. It
+// returns an empty slice, not an error, if nothing matches.
 func (r *NovelRepository) GetByTitle(ctx context.Context, query string, limit int) ([]model.Novel, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, author, title, description, cover_url, review_status,
@@ -274,6 +331,7 @@ func (r *NovelRepository) GetByTitle(ctx context.Context, query string, limit in
 		WHERE title LIKE ? ESCAPE '\'
 		  AND deleted_at IS NULL
 		  AND hidden = 0
+		  AND review_status = 'approved'
 		ORDER BY created_at DESC
 		LIMIT ?;
 	`, "%"+likeEscaper.Replace(query)+"%", limit)
@@ -286,16 +344,15 @@ func (r *NovelRepository) GetByTitle(ctx context.Context, query string, limit in
 }
 
 // GetByAuthor returns every novel by the user with ID authorID, most recently
-// updated first. Hidden novels are included, so only show the result to the
-// author. Novels marked for deletion are left out. It returns an empty slice,
-// not an error, if there are none.
+// updated first. Hidden novels and novels marked for deletion are included, so
+// only show the result to the author. It returns an empty slice, not an error,
+// if there are none.
 func (r *NovelRepository) GetByAuthor(ctx context.Context, authorID string) ([]model.Novel, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, author, title, description, cover_url, review_status,
 		       hidden, publish_at, created_at, updated_at, deleted_at
 		FROM novel
 		WHERE author = ?
-		  AND deleted_at IS NULL
 		ORDER BY updated_at DESC;
 	`, authorID)
 	if err != nil {
@@ -306,10 +363,39 @@ func (r *NovelRepository) GetByAuthor(ctx context.Context, authorID string) ([]m
 	return scanNovels(rows)
 }
 
+// GetTagsByAuthor returns the tags on every novel by the user with ID authorID,
+// keyed by novel ID and sorted by title. Novels without tags are left out.
+func (r *NovelRepository) GetTagsByAuthor(ctx context.Context, authorID string) (map[string][]model.Tag, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT novel.id, tag.id, tag.title, tag.nsfw
+		FROM novel
+		JOIN novel_tag ON novel_tag.novel = novel.id
+		JOIN tag ON tag.id = novel_tag.tag
+		WHERE novel.author = ?
+		ORDER BY tag.title;
+	`, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tags := map[string][]model.Tag{}
+	for rows.Next() {
+		var novelID string
+		var t model.Tag
+		if err := rows.Scan(&novelID, &t.ID, &t.Title, &t.NSFW); err != nil {
+			return nil, err
+		}
+		tags[novelID] = append(tags[novelID], t)
+	}
+
+	return tags, rows.Err()
+}
+
 // GetByTag returns up to limit novels that have every tag in tagIDs, newest
-// first. Duplicate IDs in tagIDs are ignored. Novels marked for deletion and
-// hidden novels are left out. It returns an empty slice, not an error, if
-// nothing matches.
+// first. Duplicate IDs in tagIDs are ignored. Only approved novels are
+// returned, and novels marked for deletion and hidden novels are left out. It
+// returns an empty slice, not an error, if nothing matches.
 func (r *NovelRepository) GetByTag(ctx context.Context, tagIDs []int64, limit int) ([]model.Novel, error) {
 	if len(tagIDs) == 0 {
 		return nil, errors.New("no tags to filter by")
@@ -333,6 +419,7 @@ func (r *NovelRepository) GetByTag(ctx context.Context, tagIDs []int64, limit in
 		FROM novel
 		WHERE deleted_at IS NULL
 		  AND hidden = 0
+		  AND review_status = 'approved'
 		  AND id IN (
 			SELECT novel
 			FROM novel_tag

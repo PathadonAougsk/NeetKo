@@ -6,7 +6,15 @@ export type Novel = {
   cover_url: string,
   created_at: Date,
   status: string,
-  details: any
+  details: any,
+  tags?: Tag[], // only sent for your own novels
+  deleted_at?: string | null
+}
+
+export type Tag = {
+  id: string,
+  title: string,
+  nsfw: boolean
 }
 
 export type Me = {
@@ -29,6 +37,14 @@ export async function getNovel(): Promise<Novel[] | null> {
   const response = await fetch("/api/me/novel", {credentials: 'include'})
   if (response.status === 401) return null
   if (!response.ok) throw new Error('Could not load user')
+  return response.json()
+}
+
+// getTags returns every tag, or null if the user is not logged in.
+export async function getTags(): Promise<Tag[] | null> {
+  const response = await fetch("/api/tag", { credentials: 'include' })
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error('Could not load tags')
   return response.json()
 }
 

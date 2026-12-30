@@ -19,6 +19,17 @@ import (
 	"github.com/rs/cors"
 )
 
+// deleteExpiredNovels permanently deletes novels whose 90 days are over, now
+// and then once a day. It never returns, so run it in its own goroutine.
+func deleteExpiredNovels(ctx context.Context, novels *service.NovelService) {
+	for {
+		if err := novels.DeleteExpired(ctx); err != nil {
+			log.Printf("delete expired novels: %v", err)
+		}
+		time.Sleep(24 * time.Hour)
+	}
+}
+
 func main() {
 	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Fatalf("load .env: %v", err)
@@ -72,6 +83,7 @@ func main() {
 
 	userService := service.NewUserService(users)
 	novelService := service.NewNovelService(novels)
+	go deleteExpiredNovels(ctx, novelService)
 	tagService := service.NewTagService(tags)
 	chapterService := service.NewChapterService(chapters, novels)
 	chapterReviewService := service.NewChapterReviewService(chapterReviews, chapters, novels)
@@ -102,6 +114,9 @@ func main() {
 	mux.HandleFunc("GET /novel/by-tag", novelHandler.GetByTag)
 	mux.Handle("PATCH /novel/{id}", tokens.Middleware(http.HandlerFunc(novelHandler.Edit)))
 	mux.Handle("DELETE /novel/{id}", tokens.Middleware(http.HandlerFunc(novelHandler.Delete)))
+	// PATCH, because POST and PUT here conflict with the /novel/{id}/... routes.
+	mux.Handle("PATCH /novel/restore/{id}", tokens.Middleware(http.HandlerFunc(novelHandler.Restore)))
+	mux.Handle("PATCH /novel/review/{id}", tokens.Middleware(moderator(http.HandlerFunc(novelHandler.Decide))))
 	mux.HandleFunc("GET /novel/{id}/chapter", chapterHandler.GetAll)
 	mux.HandleFunc("GET /novel/{id}/chapter/{episode}", chapterHandler.Get)
 	mux.Handle("POST /novel/{id}/chapter", tokens.Middleware(http.HandlerFunc(chapterHandler.Insert)))

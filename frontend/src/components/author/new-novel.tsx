@@ -2,7 +2,9 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type SyntheticEvent } from "react";
+import TagPicker from "@/components/author/tag-picker";
 import { sourceSerif } from "@/lib/fonts";
+import { Tag } from "@/lib/me";
 
 const maxDescription = 1000;
 const maxCoverSize = 2 * 1024 * 1024; // 2 MB, the same as maxAvatarSize in the backend
@@ -19,6 +21,7 @@ export default function NewNovel() {
   const [file, setFile] = useState<File | null>(null);
   const [description, setDescription] = useState("");
   const [novelId, setNovelId] = useState<string | null>(null); // set once the novel is created
+  const [tags, setTags] = useState<Tag[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,6 +55,7 @@ export default function NewNovel() {
       body: JSON.stringify({
         "title": title,
         "description": description,
+        "tag_ids": tags.map((tag) => tag.id),
       }),
       credentials: "include"
     })
@@ -99,11 +103,11 @@ export default function NewNovel() {
       <div className="flex w-full flex-wrap items-center gap-6">
         <div className="flex flex-1 flex-col gap-1">
           <h1 className="text-[40px] leading-[1.3] font-semibold whitespace-nowrap text-black">New novel</h1>
-          <p className="text-[18px] leading-[1.3] text-[#555] sm:whitespace-nowrap">Add a title and one chapter to submit.</p>
+          <p className="text-[18px] leading-[1.3] text-[#555] sm:whitespace-nowrap">Only a title is needed to save a draft.</p>
         </div>
         <div className="flex flex-wrap gap-4">
           <button type="button" onClick={() => router.back()} className={`${button} cursor-pointer bg-white text-[#5e5757] transition-colors hover:bg-[#f0efef]`}>Cancel</button>
-          <button type="submit" disabled={saving} className={`${button} bg-[#5e5757] text-white disabled:opacity-40`}>Submit for review</button>
+          <button type="submit" disabled={saving} className={`${button} bg-[#5e5757] text-white disabled:opacity-40`}>Save draft</button>
         </div>
       </div>
       {error && <p role="alert" className="text-[18px] leading-[1.3] text-[#b3261e]">{error}</p>}
@@ -136,12 +140,7 @@ export default function NewNovel() {
           </div>
           <div className="flex flex-col gap-2">
             <p className={label}>Tags</p>
-            <div className={`${field} flex h-14 items-center`}>
-              <button type="button" className="flex cursor-pointer items-center gap-[6px] text-[#555] hover:underline">
-                <Image src="/plus-gray.svg" width={16} height={16} alt=""></Image>
-                Add tag
-              </button>
-            </div>
+            <TagPicker selected={tags} onChange={setTags} />
           </div>
           <div className="flex flex-1 flex-col gap-2">
             <label htmlFor="description" className={label}>Description</label>

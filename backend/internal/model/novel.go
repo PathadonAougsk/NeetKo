@@ -9,7 +9,7 @@ type Novel struct {
 	Title        string
 	Description  string
 	CoverURL     string
-	ReviewStatus ReviewStatus // default ReviewPending
+	ReviewStatus ReviewStatus // default ReviewDraft
 	Hidden       bool         // stored as 0 or 1, default false
 	PublishAt    *time.Time   // nil = no scheduled publish time
 	CreatedAt    time.Time
@@ -31,7 +31,7 @@ var NovelAcceptableEdit = map[string]bool{
 }
 
 // NewNovel builds a new Novel by the user with ID authorID.
-// ID is a random UUID v4, ReviewStatus is ReviewPending, Hidden is false,
+// ID is a random UUID v4, ReviewStatus is ReviewDraft, Hidden is false,
 // PublishAt is nil, and CreatedAt and UpdatedAt are set to now (UTC).
 func NewNovel(authorID, title, description, coverURL string) Novel {
 	now := time.Now().UTC()
@@ -41,7 +41,7 @@ func NewNovel(authorID, title, description, coverURL string) Novel {
 		Title:        title,
 		Description:  description,
 		CoverURL:     coverURL,
-		ReviewStatus: ReviewPending,
+		ReviewStatus: ReviewDraft,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}

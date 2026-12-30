@@ -19,7 +19,7 @@ func TestNovelInsertAndGetById(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n.AuthorID != author || n.ReviewStatus != "pending" || n.Hidden {
+	if n.AuthorID != author || n.ReviewStatus != "draft" || n.Hidden {
 		t.Errorf("unexpected novel: %+v", n)
 	}
 
@@ -99,9 +99,16 @@ func TestNovelGetByTitle(t *testing.T) {
 	match, _ := novels.Insert(ctx, author, "The "+word+" Saga", "", "")
 	hidden, _ := novels.Insert(ctx, author, "Hidden "+word, "", "")
 	novels.Edit(ctx, hidden, map[string]any{"Hidden": true})
+	for _, status := range []model.ReviewStatus{model.ReviewDraft, model.ReviewPending, model.ReviewRejected} {
+		id, _ := novels.Insert(ctx, author, string(status)+" "+word, "", "")
+		novels.Edit(ctx, id, map[string]any{"ReviewStatus": status})
+	}
 	deleted, _ := novels.Insert(ctx, author, "Deleted "+word, "", "")
 	novels.ScheduleDeletion(ctx, deleted)
 	literal, _ := novels.Insert(ctx, author, uniq("100%_done"), "", "")
+	for _, id := range []string{match, hidden, deleted, literal} {
+		novels.Edit(ctx, id, map[string]any{"ReviewStatus": model.ReviewApproved})
+	}
 
 	got, err := novels.GetByTitle(ctx, strings.ToLower(word), 50)
 	if err != nil {
@@ -145,6 +152,14 @@ func TestNovelGetByTag(t *testing.T) {
 	novelTags.Insert(ctx, onlyFantasy, *fantasy)
 	novelTags.Insert(ctx, hidden, *fantasy)
 	novels.Edit(ctx, hidden, map[string]any{"Hidden": true})
+	for _, id := range []string{both, onlyFantasy, hidden} {
+		novels.Edit(ctx, id, map[string]any{"ReviewStatus": model.ReviewApproved})
+	}
+	for _, status := range []model.ReviewStatus{model.ReviewDraft, model.ReviewPending, model.ReviewRejected} {
+		id := newNovel(t, author)
+		novelTags.Insert(ctx, id, *fantasy)
+		novels.Edit(ctx, id, map[string]any{"ReviewStatus": status})
+	}
 
 	ids := func(list []model.Novel) map[string]bool {
 		m := map[string]bool{}

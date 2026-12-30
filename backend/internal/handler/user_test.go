@@ -23,6 +23,7 @@ var (
 	mux       *http.ServeMux
 	novelRepo *repository.NovelRepository
 	userRepo  *repository.UserRepository
+	tagRepo   *repository.TagRepository
 )
 
 func TestMain(m *testing.M) {
@@ -47,12 +48,14 @@ func run(m *testing.M) int {
 	users := repository.NewUserRepository(db)
 	userRepo = users
 	novelRepo = repository.NewNovelRepository(db)
+	tagRepo = repository.NewTagRepository(db)
+	novelTags := repository.NewNovelTagRepository(db)
 	chapters := repository.NewChapterRepository(db)
 	reviews := repository.NewChapterReviewRepository(db)
 	progress := repository.NewReadingProgressRepository(db)
 	for _, create := range []func(context.Context) error{
 		users.CreateTable, novelRepo.CreateTable, chapters.CreateTable,
-		reviews.CreateTable, progress.CreateTable,
+		reviews.CreateTable, progress.CreateTable, tagRepo.CreateTable, novelTags.CreateTable,
 	} {
 		if err := create(context.Background()); err != nil {
 			log.Fatal(err)
@@ -91,6 +94,8 @@ func run(m *testing.M) int {
 	nv := handler.NewNovelHandler(service.NewNovelService(novelRepo), tokens, "https://img.example.com")
 	mux.Handle("GET /me/novel", tokens.Middleware(http.HandlerFunc(nv.GetByUUID)))
 	mux.Handle("POST /novel", tokens.Middleware(http.HandlerFunc(nv.Insert)))
+	mux.Handle("PATCH /novel/{id}", tokens.Middleware(http.HandlerFunc(nv.Edit)))
+	mux.Handle("PATCH /novel/review/{id}", tokens.Middleware(moderator(http.HandlerFunc(nv.Decide))))
 
 	return m.Run()
 }

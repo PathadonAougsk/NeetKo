@@ -33,6 +33,7 @@ func (r Role) AtLeast(min Role) bool {
 type ReviewStatus string
 
 const (
+	ReviewDraft    ReviewStatus = "draft"
 	ReviewPending  ReviewStatus = "pending"
 	ReviewApproved ReviewStatus = "approved"
 	ReviewRejected ReviewStatus = "rejected"
